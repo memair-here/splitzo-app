@@ -1,0 +1,244 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html {
+    background-color: #F4F4F5;
+    color: #18181B;
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    color-scheme: light;
+  }
+
+  html.dark {
+    background-color: #09090B;
+    color: #FAFAFA;
+    color-scheme: dark;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: #F4F4F5;
+    background-image:
+      radial-gradient(640px 380px at 88% -8%, rgba(139, 92, 246, 0.11), transparent 70%),
+      radial-gradient(500px 340px at 6% 14%, rgba(16, 185, 129, 0.08), transparent 70%);
+    background-attachment: fixed;
+    overflow-x: hidden;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  html.dark body {
+    background-color: #09090B;
+    background-image:
+      radial-gradient(640px 380px at 88% -8%, rgba(139, 92, 246, 0.14), transparent 70%),
+      radial-gradient(500px 340px at 6% 14%, rgba(16, 185, 129, 0.08), transparent 70%);
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+
+  body {
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    letter-spacing: -0.005em;
+  }
+}
+
+/* Sleek modern ALL CAPS treatment for bold headings inside main views only */
+main h1:not(.normal-case):not(.font-mono),
+main h2:not(.normal-case):not(.font-mono),
+main h3:not(.normal-case):not(.font-mono),
+main .font-display:not(.normal-case):not(.font-mono),
+main .font-bold:not(input):not(select):not(textarea):not(code):not(.font-mono):not(.normal-case) {
+  text-transform: uppercase;
+  letter-spacing: 0.035em;
+}
+
+h1:not(.font-mono),
+.font-display:not(.font-mono) {
+  font-family: var(--font-display);
+}
+
+/* Keep user-typed inputs, mono amounts, and brand wordmark natural case */
+input,
+select,
+textarea,
+code,
+.font-mono,
+.normal-case {
+  text-transform: none;
+}
+
+/* Safe area helpers for notched mobile devices */
+.pt-safe {
+  padding-top: max(1rem, env(safe-area-inset-top));
+}
+
+.dock-safe-bottom {
+  bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+/* Tabular numerals for crisp currency alignment */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hide scrollbars inside sleek horizontal pill bars */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Subtle broadcast ring pulse for Host QR card (compositor-only) */
+@keyframes splitzo-ring {
+  0% {
+    transform: scale(0.985);
+    opacity: 0.6;
+  }
+  70% {
+    transform: scale(1.065);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.065);
+    opacity: 0;
+  }
+}
+
+.animate-splitzo-ring {
+  animation: splitzo-ring 2.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-splitzo-ring-delayed {
+  animation: splitzo-ring 2.6s cubic-bezier(0.16, 1, 0.3, 1) 1.3s infinite;
+}
+
+/* Smooth scan laser line inside QR viewfinder (compositor-only) */
+@keyframes splitzo-scan {
+  0%, 100% {
+    transform: translateY(0%);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translateY(204px);
+    opacity: 1;
+  }
+}
+
+.animate-splitzo-scan {
+  animation: splitzo-scan 2.3s ease-in-out infinite;
+}
+
+/* Crisp spring-like pop-in for claimed modal and popovers */
+@keyframes splitzo-spring {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.92);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-splitzo-spring {
+  animation: splitzo-spring 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Smooth slide-in from right for side drawer */
+@keyframes splitzo-drawer {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.animate-splitzo-drawer {
+  animation: splitzo-drawer 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes splitzo-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-splitzo-fade {
+  animation: splitzo-fade 180ms ease-out both;
+}
+
+@keyframes splitzo-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-splitzo-pop {
+  animation: splitzo-pop 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Clean up html5-qrcode injected elements */
+#splitzo-qr-reader {
+  border: none !important;
+  background: transparent !important;
+}
+
+#splitzo-qr-reader video {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  border-radius: 1.5rem;
+}
+
+#splitzo-qr-reader__scan_region {
+  min-height: 100% !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+}
+
+#splitzo-qr-reader__dashboard,
+#splitzo-qr-reader img[alt="Info icon"] {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-splitzo-ring,
+  .animate-splitzo-ring-delayed,
+  .animate-splitzo-scan,
+  .animate-splitzo-spring,
+  .animate-splitzo-drawer,
+  .animate-splitzo-fade,
+  .animate-splitzo-pop {
+    animation: none !important;
+  }
+}

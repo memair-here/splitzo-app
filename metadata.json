@@ -1,0 +1,6 @@
+{
+  "name": "Splitzo",
+  "description": "Split the bill in a flash. Even offline. An offline-first bill-splitting PWA for dead-zone restaurants, cafes, and group hangouts.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

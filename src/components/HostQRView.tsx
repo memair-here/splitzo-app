@@ -1,0 +1,357 @@
+import {
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  Copy,
+  MapPin,
+  Menu,
+  Plus,
+  QrCode,
+  Share2,
+} from 'lucide-react';
+import {QRCodeSVG} from 'qrcode.react';
+import {useMemo, useState} from 'react';
+import {type CurrencyCode, formatCurrency, getCurrency} from '../lib/currencies';
+import {convertAmount} from '../lib/exchangeRates';
+import {copyToClipboard} from '../lib/storage';
+import {
+  type SplitzoTab,
+  buildReceiptText,
+  formatTabDate,
+  getHostOwedAmount,
+  serializeQRPayload,
+} from '../types/tab';
+
+interface HostQRViewProps {
+  tab: SplitzoTab | null;
+  activeCurrency: CurrencyCode;
+  rates: Record<CurrencyCode, number>;
+  onBack: () => void;
+  onCreateNew: () => void;
+  onToggleSettled: (id: string) => void;
+  onOpenMenu: () => void;
+}
+
+export function HostQRView({
+  tab,
+  activeCurrency,
+  rates,
+  onBack,
+  onCreateNew,
+  onToggleSettled,
+  onOpenMenu,
+}: HostQRViewProps) {
+  const [copiedRaast, setCopiedRaast] = useState(false);
+  const [copiedReceipt, setCopiedReceipt] = useState(false);
+  const [copiedPayload, setCopiedPayload] = useState(false);
+
+  const payloadJson = useMemo(() => (tab ? serializeQRPayload(tab) : ''), [tab]);
+  const receiptText = useMemo(() => (tab ? buildReceiptText(tab) : ''), [tab]);
+
+  if (!tab) {
+    return (
+      <div className="mx-auto w-full max-w-5xl px-4 pb-28 pt-safe sm:px-6 lg:px-10 lg:py-8">
+        <header className="flex items-center justify-between gap-3 pt-2 lg:pt-0">
+          <button
+            type="button"
+            onClick={onBack}
+            className="-ml-2 inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-3 text-sm font-semibold tracking-tight text-zinc-700 transition-all hover:bg-zinc-200/70 hover:text-zinc-950 active:scale-95 dark:text-zinc-300 dark:hover:bg-white/[0.06] dark:hover:text-zinc-50 whitespace-nowrap"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0" />
+            <span>Tabs</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenMenu}
+            aria-label="Open menu"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white/90 text-zinc-700 shadow-sm backdrop-blur-md transition-all hover:border-zinc-300 hover:text-zinc-950 active:scale-95 dark:border-white/10 dark:bg-[#111113]/90 dark:text-zinc-200 dark:shadow-none dark:hover:border-white/20 dark:hover:text-zinc-50"
+          >
+            <Menu className="h-[18px] w-[18px]" />
+          </button>
+        </header>
+
+        <div className="mx-auto flex min-h-[68dvh] w-full max-w-md flex-col items-center justify-center px-2 text-center">
+          <div className="flex h-16 w-16 items-center justify-center rounded-3xl border border-violet-200/80 bg-violet-500/10 text-violet-600 shadow-sm dark:border-violet-400/20 dark:bg-violet-500/15 dark:text-violet-300">
+            <QrCode className="h-8 w-8" />
+          </div>
+          <h1 className="mt-5 font-display text-3xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
+            No QR yet
+          </h1>
+          <p className="mt-2 max-w-[270px] text-balance text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
+            Spin up a split to flash your code.
+            <br />
+            Zero bars needed.
+          </p>
+          <button
+            type="button"
+            onClick={onCreateNew}
+            className="mt-7 inline-flex min-h-[50px] items-center gap-2 rounded-full bg-[#8B5CF6] px-7 py-3 text-sm font-semibold tracking-tight text-white shadow-[0_0_24px_-6px_rgba(139,92,246,0.75)] transition-all hover:bg-violet-500 active:scale-95"
+          >
+            <Plus className="h-4 w-4" strokeWidth={2.6} />
+            <span>Split it</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const currencyMeta = getCurrency(tab.c);
+  const isSettled = tab.status === 'settled';
+
+  const handleCopyRaast = async () => {
+    if (!tab.r) return;
+    const ok = await copyToClipboard(tab.r);
+    if (ok) {
+      setCopiedRaast(true);
+      window.setTimeout(() => setCopiedRaast(false), 2000);
+    }
+  };
+
+  const handleShareReceipt = async () => {
+    const copied = await copyToClipboard(receiptText);
+    if (copied) {
+      setCopiedReceipt(true);
+      window.setTimeout(() => setCopiedReceipt(false), 2600);
+    }
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `${tab.t} • Splitzo`,
+          text: receiptText,
+        });
+      } catch {
+        // User closed share sheet; clipboard copy is already done
+      }
+    }
+  };
+
+  const handleCopyPayload = async () => {
+    const ok = await copyToClipboard(payloadJson);
+    if (ok) {
+      setCopiedPayload(true);
+      window.setTimeout(() => setCopiedPayload(false), 2200);
+    }
+  };
+
+  return (
+    <div className="min-h-dvh bg-zinc-100 pb-28 pt-safe dark:bg-[#050507] lg:pb-12">
+      <div className="mx-auto w-full max-w-5xl px-4 sm:px-6 lg:px-10 lg:py-8">
+        <header className="flex items-center justify-between gap-3 pt-2 lg:pt-0">
+          <button
+            type="button"
+            onClick={onBack}
+            className="-ml-2 inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-3 text-sm font-semibold tracking-tight text-zinc-700 transition-all hover:bg-zinc-200/70 hover:text-zinc-950 active:scale-95 dark:text-zinc-300 dark:hover:bg-white/[0.06] dark:hover:text-zinc-50 whitespace-nowrap"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0" />
+            <span>Tabs</span>
+          </button>
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold tracking-tight whitespace-nowrap ${
+                isSettled
+                  ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/25 dark:text-emerald-300'
+                  : 'border-amber-500/25 bg-amber-500/10 text-amber-700 dark:border-amber-400/25 dark:text-amber-300'
+              }`}
+            >
+              {isSettled ? 'Settled' : 'Pending'}
+            </span>
+            <button
+              type="button"
+              onClick={onOpenMenu}
+              aria-label="Open menu"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white/90 text-zinc-700 shadow-sm backdrop-blur-md transition-all hover:border-zinc-300 hover:text-zinc-950 active:scale-95 dark:border-white/10 dark:bg-[#111113]/90 dark:text-zinc-200 dark:shadow-none dark:hover:border-white/20 dark:hover:text-zinc-50"
+            >
+              <Menu className="h-[18px] w-[18px]" />
+            </button>
+          </div>
+        </header>
+
+        <div className="mt-6 grid grid-cols-1 items-center gap-8 lg:mt-10 lg:grid-cols-12 lg:gap-12">
+          {/* Crisp bright white QR card */}
+          <div className="flex flex-col items-center lg:col-span-6">
+            <div className="relative flex items-center justify-center p-4">
+              <div
+                aria-hidden="true"
+                className="animate-splitzo-ring pointer-events-none absolute inset-1 rounded-[2.5rem] border-2 border-[#8B5CF6]/70"
+              />
+              <div
+                aria-hidden="true"
+                className="animate-splitzo-ring-delayed pointer-events-none absolute inset-1 rounded-[2.5rem] border border-[#8B5CF6]/40"
+              />
+
+              <div className="animate-splitzo-spring relative z-10 w-full max-w-[300px] rounded-[2rem] border border-zinc-200/80 bg-white p-5 text-zinc-950 shadow-[0_24px_70px_-20px_rgba(139,92,246,0.45)] dark:border-transparent dark:shadow-[0_24px_70px_-20px_rgba(139,92,246,0.55)] sm:p-6">
+                <div className="flex items-center justify-between gap-2 pb-3">
+                  <span className="normal-case font-display text-sm font-bold tracking-tight text-zinc-950">
+                    Splitzo
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-zinc-500 tabular-nums">
+                    <span aria-hidden="true">{currencyMeta.flag}</span>
+                    {tab.c} · {tab.p}x
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-center rounded-2xl bg-white p-1.5">
+                  <QRCodeSVG
+                    value={payloadJson}
+                    size={224}
+                    level="M"
+                    marginSize={1}
+                    bgColor="#FFFFFF"
+                    fgColor="#09090B"
+                    title={`Splitzo QR for ${tab.t}`}
+                    className="h-auto w-full max-w-[224px]"
+                  />
+                </div>
+
+                <div className="mt-3 border-t border-zinc-200 pt-3 text-center">
+                  <p className="font-mono text-2xl font-bold tracking-tight text-zinc-950 tabular-nums">
+                    {formatCurrency(tab.s, tab.c)}
+                  </p>
+                  {tab.c !== activeCurrency && (
+                    <p className="mt-0.5 font-mono text-xs font-semibold text-violet-600 tabular-nums">
+                      ≈ {formatCurrency(Math.round(convertAmount(tab.s, tab.c, activeCurrency, rates)), activeCurrency)}
+                    </p>
+                  )}
+                  <p className="mt-0.5 text-xs font-medium text-zinc-500">
+                    each · pay {tab.h}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <p className="mt-2 text-center text-xs text-zinc-500">
+              Scan to claim. Works with zero bars.
+            </p>
+          </div>
+
+          {/* Minimal receipt summary & actions */}
+          <div className="space-y-4 lg:col-span-6">
+            <div className="rounded-3xl border border-zinc-200 bg-white/90 p-5 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-[#111113]/90 dark:shadow-none sm:p-6">
+              <h1 className="font-display text-2xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
+                {tab.t}
+              </h1>
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                {tab.h} · {formatTabDate(tab.ts)} · {tab.c}
+              </p>
+
+              {(tab.place?.name || tab.pn) && (
+                <div className="mt-2.5 flex items-start gap-1.5 text-xs text-zinc-600 dark:text-zinc-300">
+                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-500 dark:text-violet-400" />
+                  <span>
+                    {tab.place?.name ?? tab.pn}
+                    {tab.place?.address ? `, ${tab.place.address}` : ''}
+                  </span>
+                </div>
+              )}
+
+              <dl className="mt-5 grid grid-cols-2 gap-2.5 border-t border-zinc-200/80 pt-4 dark:border-white/[0.08]">
+                <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-3.5 dark:border-white/[0.06] dark:bg-[#09090B]/70">
+                  <dt className="text-[11px] text-zinc-500">Total</dt>
+                  <dd className="mt-1 font-mono text-base font-semibold text-zinc-900 tabular-nums dark:text-zinc-100">
+                    {formatCurrency(tab.a, tab.c)}
+                  </dd>
+                  {tab.c !== activeCurrency && (
+                    <dd className="mt-0.5 font-mono text-[11px] text-violet-600 tabular-nums dark:text-violet-300">
+                      ≈ {formatCurrency(Math.round(convertAmount(tab.a, tab.c, activeCurrency, rates)), activeCurrency)}
+                    </dd>
+                  )}
+                </div>
+                <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-3.5 dark:border-white/[0.06] dark:bg-[#09090B]/70">
+                  <dt className="text-[11px] text-emerald-600 dark:text-emerald-300">
+                    You&apos;re owed
+                  </dt>
+                  <dd className="mt-1 font-mono text-base font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">
+                    {formatCurrency(getHostOwedAmount(tab), tab.c)}
+                  </dd>
+                  {tab.c !== activeCurrency && (
+                    <dd className="mt-0.5 font-mono text-[11px] text-violet-600 tabular-nums dark:text-violet-300">
+                      ≈ {formatCurrency(Math.round(convertAmount(getHostOwedAmount(tab), tab.c, activeCurrency, rates)), activeCurrency)}
+                    </dd>
+                  )}
+                </div>
+              </dl>
+
+              {tab.r && (
+                <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-white/[0.08] dark:bg-[#09090B]/70">
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-zinc-500">Pay to</p>
+                    <p className="truncate font-mono text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                      {tab.r}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyRaast()}
+                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3.5 py-1.5 text-xs font-semibold tracking-tight text-zinc-800 transition-all hover:bg-zinc-100 active:scale-95 dark:border-white/10 dark:bg-white/[0.06] dark:text-zinc-100 dark:hover:bg-white/[0.12] whitespace-nowrap"
+                  >
+                    {copiedRaast ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-500 dark:text-emerald-400" />
+                        <span className="text-emerald-600 dark:text-emerald-300">
+                          Copied!
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5 text-zinc-400 dark:text-zinc-300" />
+                        <span>Copy ID</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void handleShareReceipt()}
+              className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-full bg-[#8B5CF6] px-6 py-3.5 text-base font-bold tracking-tight text-white shadow-[0_0_28px_-6px_rgba(139,92,246,0.85)] transition-all hover:bg-violet-500 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400"
+            >
+              {copiedReceipt ? (
+                <>
+                  <Check className="h-5 w-5 text-emerald-200" />
+                  <span>Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-5 w-5" />
+                  <span>Share receipt</span>
+                </>
+              )}
+            </button>
+
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => onToggleSettled(tab.id)}
+                className="flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-zinc-200 bg-white/90 px-4 py-2 text-xs font-semibold tracking-tight text-zinc-800 transition-all hover:bg-zinc-50 active:scale-95 dark:border-white/10 dark:bg-[#111113]/90 dark:text-zinc-200 dark:hover:border-white/20 dark:hover:bg-white/[0.06] whitespace-nowrap"
+              >
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500 dark:text-emerald-400" />
+                <span>{isSettled ? 'Reopen' : 'Settle'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopyPayload()}
+                className="flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-zinc-200 bg-white/90 px-4 py-2 text-xs font-semibold tracking-tight text-zinc-800 transition-all hover:bg-zinc-50 active:scale-95 dark:border-white/10 dark:bg-[#111113]/90 dark:text-zinc-200 dark:hover:border-white/20 dark:hover:bg-white/[0.06] whitespace-nowrap"
+              >
+                {copiedPayload ? (
+                  <>
+                    <Check className="h-4 w-4 shrink-0 text-emerald-500 dark:text-emerald-400" />
+                    <span className="text-emerald-600 dark:text-emerald-300">
+                      Copied!
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4 shrink-0 text-zinc-400" />
+                    <span>Copy code</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

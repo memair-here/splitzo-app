@@ -1,0 +1,231 @@
+import {
+  type CurrencyCode,
+  DEFAULT_CURRENCY,
+  normalizeCurrency,
+} from './currencies';
+import type {HostProfile, SplitzoTab, TabPlace} from '../types/tab';
+
+export type AppTheme = 'dark' | 'light';
+
+export const STORAGE_KEYS = {
+  TABS: 'splitzo_tabs',
+  HOST_PROFILE: 'splitzo_host_profile',
+  CURRENCY: 'splitzo_currency',
+  THEME: 'splitzo_theme',
+} as const;
+
+function readJSON<T>(key: string, fallback: T): T {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return fallback;
+    }
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJSON<T>(key: string, value: T): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return;
+    }
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota or private-mode limits gracefully
+  }
+}
+
+function normalizePlace(value: unknown): TabPlace | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const p = value as Partial<TabPlace>;
+  if (typeof p.name !== 'string' || !p.name.trim()) return undefined;
+  return {
+    name: p.name.trim().slice(0, 80),
+    ...(typeof p.address === 'string' && p.address.trim()
+      ? {address: p.address.trim().slice(0, 140)}
+      : {}),
+    ...(typeof p.placeId === 'string' && p.placeId.trim()
+      ? {placeId: p.placeId.trim().slice(0, 160)}
+      : {}),
+  };
+}
+
+export function loadTabs(): SplitzoTab[] {
+  const items = readJSON<unknown>(STORAGE_KEYS.TABS, []);
+  if (!Array.isArray(items)) return [];
+  return items
+    .filter((item): item is Partial<SplitzoTab> & Pick<SplitzoTab, 'id' | 't' | 'a' | 'p' | 's' | 'h' | 'ts' | 'role' | 'status'> => {
+      if (!item || typeof item !== 'object') return false;
+      const t = item as Partial<SplitzoTab>;
+      return (
+        typeof t.id === 'string' &&
+        typeof t.t === 'string' &&
+        typeof t.a === 'number' &&
+        typeof t.p === 'number' &&
+        typeof t.s === 'number' &&
+        typeof t.h === 'string' &&
+        typeof t.ts === 'number' &&
+        (t.role === 'host' || t.role === 'guest') &&
+        (t.status === 'pending' || t.status === 'settled')
+      );
+    })
+    .map((item) => {
+      const place = normalizePlace(item.place);
+      return {
+        ...item,
+        c: normalizeCurrency(item.c),
+        ...(place ? {place} : {}),
+      };
+    })
+    .sort((a, b) => b.ts - a.ts);
+}
+
+export function saveTabs(tabs: SplitzoTab[]): void {
+  writeJSON(STORAGE_KEYS.TABS, tabs);
+}
+
+const VALID_GENDERS = new Set([
+  'male',
+  'female',
+  'non-binary',
+  'prefer-not-to-say',
+]);
+
+export function loadHostProfile(): HostProfile {
+  const profile = readJSON<Partial<HostProfile>>(STORAGE_KEYS.HOST_PROFILE, {});
+  const avatar =
+    typeof profile.avatarDataUrl === 'string' &&
+    profile.avatarDataUrl.startsWith('data:image/')
+      ? profile.avatarDataUrl
+      : undefined;
+  const gender =
+    typeof profile.gender === 'string' && VALID_GENDERS.has(profile.gender)
+      ? (profile.gender as HostProfile['gender'])
+      : 'prefer-not-to-say';
+  const dob =
+    typeof profile.dob === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(profile.dob)
+      ? profile.dob
+      : undefined;
+
+  return {
+    name: typeof profile.name === 'string' ? profile.name : '',
+    raastId: typeof profile.raastId === 'string' ? profile.raastId : '',
+    ...(avatar ? {avatarDataUrl: avatar} : {}),
+    gender,
+    ...(dob ? {dob} : {}),
+  };
+}
+
+export function saveHostProfile(profile: HostProfile): void {
+  const avatar =
+    typeof profile.avatarDataUrl === 'string' &&
+    profile.avatarDataUrl.startsWith('data:image/')
+      ? profile.avatarDataUrl
+      : undefined;
+  const gender =
+    typeof profile.gender === 'string' && VALID_GENDERS.has(profile.gender)
+      ? profile.gender
+      : undefined;
+  const dob =
+    typeof profile.dob === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(profile.dob)
+      ? profile.dob
+      : undefined;
+
+  writeJSON(STORAGE_KEYS.HOST_PROFILE, {
+    name: profile.name.trim(),
+    raastId: profile.raastId.trim(),
+    ...(avatar ? {avatarDataUrl: avatar} : {}),
+    ...(gender ? {gender} : {}),
+    ...(dob ? {dob} : {}),
+  });
+}
+
+export function clearAllSplitzoData(): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return;
+    }
+    window.localStorage.removeItem(STORAGE_KEYS.TABS);
+    window.localStorage.removeItem(STORAGE_KEYS.HOST_PROFILE);
+    window.localStorage.removeItem(STORAGE_KEYS.CURRENCY);
+  } catch {
+    // Ignore storage limits gracefully
+  }
+}
+
+export function loadCurrency(): CurrencyCode {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return DEFAULT_CURRENCY;
+    }
+    const raw = window.localStorage.getItem(STORAGE_KEYS.CURRENCY);
+    if (!raw) return DEFAULT_CURRENCY;
+    const cleaned = raw.startsWith('"') ? (JSON.parse(raw) as string) : raw;
+    return normalizeCurrency(cleaned);
+  } catch {
+    return DEFAULT_CURRENCY;
+  }
+}
+
+export function saveCurrency(code: CurrencyCode): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return;
+    }
+    window.localStorage.setItem(STORAGE_KEYS.CURRENCY, normalizeCurrency(code));
+  } catch {
+    // Ignore storage quota or private-mode limits gracefully
+  }
+}
+
+export function loadTheme(): AppTheme {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return 'dark';
+    }
+    const raw = window.localStorage.getItem(STORAGE_KEYS.THEME);
+    return raw === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+
+export function saveTheme(theme: AppTheme): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return;
+    }
+    window.localStorage.setItem(STORAGE_KEYS.THEME, theme);
+  } catch {
+    // Ignore storage quota or private-mode limits gracefully
+  }
+}
+
+export async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to execCommand fallback
+  }
+
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
