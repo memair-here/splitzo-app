@@ -1,0 +1,61 @@
+name: Sync Assets to splitzo-web
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  sync-to-web:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout splitzo-app
+        uses: actions/checkout@v4
+
+      - name: Checkout splitzo-web
+        uses: actions/checkout@v4
+        with:
+          repository: memair-here/splitzo-web
+          token: ${{ secrets.WEB_SYNC_TOKEN }}
+          path: web-repo
+
+      - name: Sync logo and app metadata
+        run: |
+          if [ -f "public/logo.png" ]; then
+            cp public/logo.png web-repo/logo.png
+          elif [ -f "public/icon.png" ]; then
+            cp public/icon.png web-repo/logo.png
+          fi
+
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const meta = fs.existsSync("metadata.json")
+              ? JSON.parse(fs.readFileSync("metadata.json", "utf8"))
+              : {};
+            fs.writeFileSync(
+              "web-repo/app-info.json",
+              JSON.stringify(
+                {
+                  name: meta.name || pkg.name || "Splitzo",
+                  version: pkg.version || "1.0.0",
+                  releaseTag: process.env.GITHUB_REF_NAME || "manual",
+                  appUrl: "https://memair-here.github.io/splitzo-app/",
+                  syncedAt: new Date().toISOString()
+                },
+                null,
+                2
+              )
+            );
+          '
+
+      - name: Commit and push to splitzo-web
+        working-directory: web-repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add logo.png app-info.json
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: sync assets from splitzo-app"
+            git push
+          fi
