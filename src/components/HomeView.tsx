@@ -23,9 +23,10 @@ import {
 import {
   type ExchangeRatesCache,
   convertAmount,
+  formatExchangeRate,
   getExchangeRate,
 } from '../lib/exchangeRates';
-import {type AppTheme, copyToClipboard} from '../lib/storage';
+import {copyToClipboard} from '../lib/storage';
 import {
   type SplitzoTab,
   type TabPlace,
@@ -38,7 +39,6 @@ import {PWAInstallButton} from './PWAInstallButton';
 interface HomeViewProps {
   tabs: SplitzoTab[];
   currency: CurrencyCode;
-  theme: AppTheme;
   isOnline: boolean;
   rates: Record<CurrencyCode, number>;
   ratesSource: ExchangeRatesCache['source'];
@@ -251,7 +251,7 @@ export function HomeView({
                       : 'Offline est.'}{' '}
                   ·{' '}
                   <span className="font-mono tabular-nums">
-                    1 {summary.sampleForeign} ≈ {formatCurrency(Number(summary.sampleRate.toFixed(2)), currency)}
+                    1 {summary.sampleForeign} ≈ {formatExchangeRate(summary.sampleRate, currency)}
                   </span>
                 </p>
               )}

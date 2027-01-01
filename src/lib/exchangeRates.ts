@@ -1,4 +1,4 @@
-import type {CurrencyCode} from './currencies';
+import {type CurrencyCode, getCurrency} from './currencies';
 
 export interface ExchangeRatesCache {
   base: 'USD';
@@ -112,13 +112,12 @@ export function shouldRefreshRates(cache: ExchangeRatesCache): boolean {
 
 export async function fetchLiveExchangeRates(): Promise<ExchangeRatesCache | null> {
   // Primary: open.er-api.com (no key, CORS-enabled, supports PKR/AED/SAR/TRY/etc.)
+  const primaryController = new AbortController();
+  const primaryTimer = window.setTimeout(() => primaryController.abort(), 7000);
   try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 7000);
     const res = await fetch('https://open.er-api.com/v6/latest/USD', {
-      signal: controller.signal,
+      signal: primaryController.signal,
     });
-    window.clearTimeout(timer);
     if (res.ok) {
       const json = (await res.json()) as {
         result?: string;
@@ -140,17 +139,18 @@ export async function fetchLiveExchangeRates(): Promise<ExchangeRatesCache | nul
     }
   } catch {
     // Fall through to secondary CDN mirror
+  } finally {
+    window.clearTimeout(primaryTimer);
   }
 
   // Secondary: jsdelivr currency-api mirror (no key, CORS-enabled, global CDN)
+  const secondaryController = new AbortController();
+  const secondaryTimer = window.setTimeout(() => secondaryController.abort(), 7000);
   try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 7000);
     const res = await fetch(
       'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json',
-      {signal: controller.signal}
+      {signal: secondaryController.signal}
     );
-    window.clearTimeout(timer);
     if (res.ok) {
       const json = (await res.json()) as {usd?: Record<string, unknown>};
       if (json.usd && typeof json.usd === 'object') {
@@ -169,6 +169,8 @@ export async function fetchLiveExchangeRates(): Promise<ExchangeRatesCache | nul
     }
   } catch {
     // Both endpoints failed; caller keeps cached/offline rates
+  } finally {
+    window.clearTimeout(secondaryTimer);
   }
 
   return null;
@@ -196,4 +198,21 @@ export function getExchangeRate(
   const fromRate = rates[from] || BASELINE_USD_RATES[from] || 1;
   const toRate = rates[to] || BASELINE_USD_RATES[to] || 1;
   return toRate / fromRate;
+}
+
+/**
+ * Formats an FX unit rate without rounding small values (like 1 PKR -> USD) to 0.
+ */
+export function formatExchangeRate(rate: number, code: CurrencyCode): string {
+  const currency = getCurrency(code);
+  const safe = Number.isFinite(rate) && rate > 0 ? rate : 0;
+  const decimals = safe < 0.1 ? 4 : 2;
+  const locale = currency.code === 'INR' ? 'en-IN' : 'en-US';
+  const formatted = safe.toLocaleString(locale, {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+  return currency.spaceAfterSymbol
+    ? `${currency.symbol} ${formatted}`
+    : `${currency.symbol}${formatted}`;
 }

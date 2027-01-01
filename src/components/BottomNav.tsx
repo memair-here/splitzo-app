@@ -34,15 +34,13 @@ const NAV_ITEMS: NavItem[] = [
 
 export function SplitzoMark({className = 'h-8 w-8'}: {className?: string}) {
   return (
-    <div
-      className={`overflow-hidden rounded-xl border border-zinc-200/80 bg-[#1A1A1E] shadow-sm dark:border-white/15 ${className}`}
-    >
-      <img
-        src={`${import.meta.env.BASE_URL}assets/aistudio/Gemini_Generated_Image_cd8426b9.jpeg`}
-        alt="Splitzo logo"
-        className="h-full w-full scale-[1.28] object-cover"
-      />
-    </div>
+    <img
+      src={`${import.meta.env.BASE_URL}logo.png`}
+      alt="Splitzo logo"
+      width={36}
+      height={36}
+      className={`shrink-0 object-contain select-none ${className}`}
+    />
   );
 }
 

@@ -95,6 +95,11 @@ export function CreateView({
     }
   }, [initialPlace, onConsumeInitialPlace]);
 
+  useEffect(() => {
+    setHostName(hostProfile.name);
+    setRaastId(hostProfile.raastId);
+  }, [hostProfile.name, hostProfile.raastId]);
+
   const activeCurrency = getCurrency(currency);
 
   const numericAmount = (() => {
@@ -108,15 +113,20 @@ export function CreateView({
   const owedByOthers = perPerson * (people - 1);
   const hasRounding = numericAmount > 0 && perPerson * people !== numericAmount;
 
+  const persistHostDetails = () => {
+    const nextName = hostName;
+    const nextRaast = raastId;
+    if (nextName === hostProfile.name && nextRaast === hostProfile.raastId) return;
+    onUpdateHostProfile({...hostProfile, name: nextName, raastId: nextRaast});
+  };
+
   const handleHostNameChange = (value: string) => {
     setHostName(value);
-    onUpdateHostProfile({...hostProfile, name: value, raastId});
     if (error) setError(null);
   };
 
   const handleRaastChange = (value: string) => {
     setRaastId(value);
-    onUpdateHostProfile({...hostProfile, name: hostName, raastId: value});
   };
 
   const handleAmountChange = (value: string) => {
@@ -455,6 +465,7 @@ export function CreateView({
                     type="text"
                     value={hostName}
                     onChange={(e) => handleHostNameChange(e.target.value)}
+                    onBlur={persistHostDetails}
                     placeholder="Hamza"
                     maxLength={50}
                     autoComplete="name"
@@ -478,6 +489,7 @@ export function CreateView({
                     type="text"
                     value={raastId}
                     onChange={(e) => handleRaastChange(e.target.value)}
+                    onBlur={persistHostDetails}
                     placeholder="0300-1234567, @handle, or IBAN"
                     maxLength={64}
                     className="mt-1.5 min-h-[46px] w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-4 font-mono text-sm text-zinc-950 placeholder:font-sans placeholder:text-zinc-400 focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#09090B]/80 dark:text-zinc-50 dark:placeholder:text-zinc-600 dark:focus:border-violet-400/60"

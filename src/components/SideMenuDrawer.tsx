@@ -22,11 +22,11 @@ import {type ChangeEvent, type FormEvent, useEffect, useRef, useState} from 'rea
 import {
   CURRENCIES,
   type CurrencyCode,
-  formatCurrency,
   getCurrency,
 } from '../lib/currencies';
 import {
   type ExchangeRatesCache,
+  formatExchangeRate,
   getExchangeRate,
 } from '../lib/exchangeRates';
 import {type AppTheme, saveCurrency} from '../lib/storage';
@@ -426,7 +426,7 @@ export function SideMenuDrawer({
                         : 'Offline estimated rates'}
                   </p>
                   <p className="truncate font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
-                    1 USD ≈ {formatCurrency(Number(getExchangeRate('USD', currency === 'USD' ? 'PKR' : currency, rates).toFixed(2)), currency === 'USD' ? 'PKR' : currency)}
+                    1 USD ≈ {formatExchangeRate(getExchangeRate('USD', currency === 'USD' ? 'PKR' : currency, rates), currency === 'USD' ? 'PKR' : currency)}
                   </p>
                 </div>
                 <button

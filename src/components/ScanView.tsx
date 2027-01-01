@@ -257,9 +257,11 @@ export function ScanView({onClaimTab, onBack, onViewTabs, onOpenMenu}: ScanViewP
 
   const handleCopyRaast = async (raast: string) => {
     const ok = await copyToClipboard(raast);
-    if (ok) {
+    if (ok && isMountedRef.current) {
       setCopiedRaast(true);
-      window.setTimeout(() => setCopiedRaast(false), 2000);
+      window.setTimeout(() => {
+        if (isMountedRef.current) setCopiedRaast(false);
+      }, 2000);
     }
   };
 

@@ -1,10 +1,7 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {BottomNav} from './components/BottomNav';
-import {CreateView} from './components/CreateView';
 import {HomeView} from './components/HomeView';
-import {HostQRView} from './components/HostQRView';
-import {type ClaimResult, ScanView} from './components/ScanView';
-import {SideMenuDrawer} from './components/SideMenuDrawer';
+import type {ClaimResult} from './components/ScanView';
 import {useExchangeRates} from './hooks/useExchangeRates';
 import {useOnlineStatus} from './hooks/useOnlineStatus';
 import {type CurrencyCode, DEFAULT_CURRENCY} from './lib/currencies';
@@ -28,6 +25,19 @@ import {
   type TabPlace,
   pickRandomClaimBadge,
 } from './types/tab';
+
+const CreateView = lazy(() =>
+  import('./components/CreateView').then((m) => ({default: m.CreateView}))
+);
+const HostQRView = lazy(() =>
+  import('./components/HostQRView').then((m) => ({default: m.HostQRView}))
+);
+const ScanView = lazy(() =>
+  import('./components/ScanView').then((m) => ({default: m.ScanView}))
+);
+const SideMenuDrawer = lazy(() =>
+  import('./components/SideMenuDrawer').then((m) => ({default: m.SideMenuDrawer}))
+);
 
 export default function App() {
   const [view, setView] = useState<AppView>('home');
@@ -223,7 +233,6 @@ export default function App() {
           <HomeView
             tabs={tabs}
             currency={currency}
-            theme={theme}
             isOnline={isOnline}
             rates={fx.rates}
             ratesSource={fx.source}
@@ -237,59 +246,65 @@ export default function App() {
           />
         )}
 
-        {view === 'create' && (
-          <CreateView
-            hostProfile={hostProfile}
-            currency={currency}
-            theme={theme}
-            initialPlace={pendingPlace}
-            onConsumeInitialPlace={handleConsumePendingPlace}
-            onCurrencyChange={handleCurrencyChange}
-            onUpdateHostProfile={handleUpdateHostProfile}
-            onCreateTab={handleCreateTab}
-            onBack={() => setView('home')}
-            onOpenMenu={handleOpenMenu}
-          />
-        )}
+        <Suspense fallback={null}>
+          {view === 'create' && (
+            <CreateView
+              hostProfile={hostProfile}
+              currency={currency}
+              theme={theme}
+              initialPlace={pendingPlace}
+              onConsumeInitialPlace={handleConsumePendingPlace}
+              onCurrencyChange={handleCurrencyChange}
+              onUpdateHostProfile={handleUpdateHostProfile}
+              onCreateTab={handleCreateTab}
+              onBack={() => setView('home')}
+              onOpenMenu={handleOpenMenu}
+            />
+          )}
 
-        {view === 'host-qr' && (
-          <HostQRView
-            tab={activeQRTab}
-            activeCurrency={currency}
-            rates={fx.rates}
-            onBack={() => setView('home')}
-            onCreateNew={() => handleOpenCreate()}
-            onToggleSettled={handleToggleSettled}
-            onOpenMenu={handleOpenMenu}
-          />
-        )}
+          {view === 'host-qr' && (
+            <HostQRView
+              tab={activeQRTab}
+              activeCurrency={currency}
+              rates={fx.rates}
+              onBack={() => setView('home')}
+              onCreateNew={() => handleOpenCreate()}
+              onToggleSettled={handleToggleSettled}
+              onOpenMenu={handleOpenMenu}
+            />
+          )}
 
-        {view === 'scan' && (
-          <ScanView
-            onClaimTab={handleClaimTab}
-            onBack={() => setView('home')}
-            onViewTabs={() => setView('home')}
-            onOpenMenu={handleOpenMenu}
-          />
-        )}
+          {view === 'scan' && (
+            <ScanView
+              onClaimTab={handleClaimTab}
+              onBack={() => setView('home')}
+              onViewTabs={() => setView('home')}
+              onOpenMenu={handleOpenMenu}
+            />
+          )}
+        </Suspense>
       </main>
 
-      <SideMenuDrawer
-        open={menuOpen}
-        onClose={() => setMenuOpen(false)}
-        hostProfile={hostProfile}
-        onSaveProfile={handleUpdateHostProfile}
-        currency={currency}
-        onCurrencyChange={handleCurrencyChange}
-        rates={fx.rates}
-        ratesSource={fx.source}
-        ratesRefreshing={fx.refreshing}
-        onRefreshRates={fx.refresh}
-        theme={theme}
-        onSetTheme={handleSetTheme}
-        tabCount={tabs.length}
-        onClearAllData={handleClearAllData}
-      />
+      {menuOpen && (
+        <Suspense fallback={null}>
+          <SideMenuDrawer
+            open={menuOpen}
+            onClose={() => setMenuOpen(false)}
+            hostProfile={hostProfile}
+            onSaveProfile={handleUpdateHostProfile}
+            currency={currency}
+            onCurrencyChange={handleCurrencyChange}
+            rates={fx.rates}
+            ratesSource={fx.source}
+            ratesRefreshing={fx.refreshing}
+            onRefreshRates={fx.refresh}
+            theme={theme}
+            onSetTheme={handleSetTheme}
+            tabCount={tabs.length}
+            onClearAllData={handleClearAllData}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
