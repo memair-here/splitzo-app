@@ -1174,14 +1174,11 @@ export function SideMenuDrawer({
                   6. Managing, Settling &amp; Updating the App
                 </h3>
                 <ul className="list-disc space-y-1 pl-4">
-                  <li><strong>Custom approval code:</strong> When creating a bill, open <strong>Approval code</strong> to pick <strong>Numbers</strong> (e.g. 4829), <strong>Letters</strong> (e.g. CHAI), or <strong>Both</strong> (e.g. K7M 4P9), or type your own 4 to 12 character code. It stays private on your phone until you share it.</li>
-                  <li><strong>Host-only approval:</strong> Friends cannot settle a shared bill alone. When a friend taps <strong>Request settle</strong>, the host scans or pastes it in <strong>Scan</strong> and taps <strong>Approve</strong> (shows the short code to read aloud or send) or <strong>Decline</strong> (keeps it Pending with an optional note).</li>
-                  <li><strong>Partial settlements (3+ friends):</strong> If one friend pays while another has not, the host approves only the friend who paid (or taps <strong>Manage</strong> to pick who paid and rename slots). The host bill turns <strong>Partial</strong> with a progress bar and exact remaining amount, while unpaid friends stay <strong>Pending</strong>.</li>
-                  <li><strong>Host Settle all &amp; Notify:</strong> Hosts can settle every friend at once using <strong>Settle all</strong>, then share the short approval code or QR. Friends simply type that code (or scan/paste it) to mark their copy <strong>Settled</strong>, even offline.</li>
-                  <li><strong>Offline note:</strong> Because Splitzo stores data on your phone with no cloud server, confirmations and settle-all updates travel through short codes, QRs, or WhatsApp messages rather than background internet push notifications.</li>
-                  <li>To remove an old or mistaken entry, tap the trash icon on the tab card.</li>
-                  <li>Switch between <strong>Light</strong> and <strong>Dark</strong> mode inside this menu anytime.</li>
-                  <li>To get the newest version, scroll to <strong>App update</strong> in this menu and tap <strong>Check for updates</strong>. When a release is ready, tap <strong>Update now</strong> to reload with the latest features.</li>
+                  <li><strong>Host approves with a short code:</strong> When creating a bill, pick your private <strong>Approval code</strong> using <strong>Numbers</strong> (e.g. 4829), <strong>Letters</strong> (e.g. CHAI), or <strong>Both</strong>. Friends cannot mark a bill settled on their own; they tap <strong>Settle</strong>, enter your code, and confirm. No code yet? They can tap <strong>No code yet?</strong> to send a request QR.</li>
+                  <li><strong>Partial payments (3+ friends):</strong> On group bills, tap <strong>Manage</strong> to mark only the friend who paid. Your bill shows <strong>Partial</strong> with who paid and what is left, while unpaid friends stay <strong>Pending</strong>.</li>
+                  <li><strong>Settle all:</strong> Tap <strong>Settle all</strong> to clear everyone at once and share the short code (or QR) so friends update their copies in one tap.</li>
+                  <li><strong>Offline first:</strong> Everything stays on your phone with no cloud server, so updates pass through short codes, QRs, or WhatsApp instead of background push alerts.</li>
+                  <li>To delete a tab, tap the trash icon. Switch <strong>Light</strong> / <strong>Dark</strong> mode or check <strong>App update</strong> inside this menu anytime.</li>
                 </ul>
               </section>
 

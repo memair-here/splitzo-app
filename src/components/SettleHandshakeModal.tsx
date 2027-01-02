@@ -3,8 +3,8 @@ import {
   Bell,
   Check,
   CheckCircle2,
-  ClipboardPaste,
   Copy,
+  QrCode,
   RotateCcw,
   Share2,
   ShieldCheck,
@@ -84,17 +84,20 @@ export function GuestSettleRequestModal({
   const [copied, setCopied] = useState(false);
   const [replyInput, setReplyInput] = useState('');
   const [replyOutcome, setReplyOutcome] = useState<GuestReplyOutcome | null>(null);
+  const [showRequestQR, setShowRequestQR] = useState(
+    tab.settleState === 'requested' || tab.settleState === 'declined'
+  );
 
   const [fallbackNonce] = useState(() => tab.settleNonce || generateRequestNonce());
   const activeNonce = tab.settleNonce || fallbackNonce;
 
   useEffect(() => {
-    if (!tab.settleNonce || tab.settleState !== 'requested') {
+    if (showRequestQR && (!tab.settleNonce || tab.settleState !== 'requested')) {
       onEnsureRequest(tab.id, friendName.trim().slice(0, 24) || 'Friend', activeNonce);
     }
-    // Only ensure request record when modal opens or tab changes
+    // Only create a request nonce when the friend actually opens the request QR flow
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab.id]);
+  }, [tab.id, showRequestQR]);
 
   const requestInfo = useMemo(() => {
     const cleanFriend = friendName.trim().slice(0, 24) || 'Friend';
@@ -211,75 +214,17 @@ export function GuestSettleRequestModal({
           </span>
         </div>
 
-        <div className="mt-3">
+        {/* Primary fast path: type the host's short approval code */}
+        <div className="mt-4">
           <label
-            htmlFor="settle-friend-name"
-            className="block text-[11px] font-semibold text-zinc-500 dark:text-zinc-400"
+            htmlFor="guest-approval-code-input"
+            className="block text-xs font-semibold text-zinc-700 dark:text-zinc-200"
           >
-            Your name (shown to {tab.h})
+            Enter {tab.h}&apos;s approval code
           </label>
-          <input
-            id="settle-friend-name"
-            type="text"
-            value={friendName}
-            onChange={(e) => setFriendName(e.target.value)}
-            maxLength={24}
-            placeholder="Your name"
-            className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-950 focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#09090B] dark:text-zinc-50"
-          />
-        </div>
-
-        <div className="mt-3.5 flex flex-col items-center rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-zinc-200/80 dark:ring-transparent">
-          <QRCodeSVG
-            value={requestInfo.code}
-            size={180}
-            level="M"
-            marginSize={1}
-            bgColor="#FFFFFF"
-            fgColor="#09090B"
-            title={`Settle request QR for ${tab.t}`}
-            className="h-auto w-[180px]"
-          />
-          <p className="mt-2 text-center text-[11px] text-zinc-600">
-            Ask {tab.h} to scan this in Splitzo Scan, or send the code below.
-          </p>
-        </div>
-
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => void handleShare()}
-            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full bg-[#8B5CF6] px-3 py-2 text-xs font-semibold text-white transition-all hover:bg-violet-500 active:scale-95"
-          >
-            <Share2 className="h-3.5 w-3.5 shrink-0" />
-            <span>Send request</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleCopy()}
-            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-800 transition-all hover:bg-zinc-100 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.08]"
-          >
-            {copied ? (
-              <>
-                <Check className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                <span className="text-emerald-600 dark:text-emerald-300">Copied!</span>
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-                <span>Copy code</span>
-              </>
-            )}
-          </button>
-        </div>
-
-        {/* Inline host approval code box so friends can type a short code like 4829 or paste a message */}
-        <div className="mt-4 border-t border-zinc-200/80 pt-3.5 dark:border-white/[0.08]">
-          <p className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
-            Have {tab.h}&apos;s approval code?
-          </p>
           <div className="mt-1.5 flex items-center gap-1.5">
             <input
+              id="guest-approval-code-input"
               type="text"
               value={replyInput}
               autoCapitalize="characters"
@@ -289,17 +234,16 @@ export function GuestSettleRequestModal({
                 setReplyInput(e.target.value);
                 if (replyOutcome) setReplyOutcome(null);
               }}
-              placeholder="Enter code (e.g. 4829)"
-              aria-label="Host approval code"
-              className="min-h-[40px] min-w-0 flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 font-mono text-sm font-semibold tracking-wider text-zinc-900 placeholder:font-sans placeholder:text-xs placeholder:font-normal placeholder:tracking-normal placeholder:text-zinc-400 focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#09090B] dark:text-zinc-100 dark:placeholder:text-zinc-600"
+              placeholder="e.g. 4829 or CHAI"
+              className="min-h-[46px] min-w-0 flex-1 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 font-mono text-base font-bold tracking-[0.16em] text-zinc-950 placeholder:font-sans placeholder:text-xs placeholder:font-normal placeholder:tracking-normal placeholder:text-zinc-400 focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#09090B] dark:text-zinc-50 dark:placeholder:text-zinc-600"
             />
             <button
               type="button"
               onClick={handleApplyReply}
-              className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border border-violet-400/40 bg-violet-500/12 px-3 text-xs font-semibold text-violet-700 transition-all hover:bg-violet-500/20 active:scale-95 dark:text-violet-200"
+              className="inline-flex min-h-[46px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#8B5CF6] px-4 text-xs font-bold text-white transition-all hover:bg-violet-500 active:scale-95"
             >
-              <ClipboardPaste className="h-3.5 w-3.5" />
-              <span>Verify</span>
+              <Check className="h-4 w-4" />
+              <span>Confirm</span>
             </button>
           </div>
 
@@ -320,8 +264,88 @@ export function GuestSettleRequestModal({
                   {replyOutcome.note ? ` ${replyOutcome.note}` : ''} Bill stays Pending.
                 </span>
               ) : (
-                <span>{replyOutcome.error || 'Invalid reply code.'}</span>
+                <span>{replyOutcome.error || 'Invalid code.'}</span>
               )}
+            </div>
+          )}
+        </div>
+
+        {/* Optional collapsed request QR flow for when the friend doesn't have the code yet */}
+        <div className="mt-4 border-t border-zinc-200/80 pt-3 dark:border-white/[0.08]">
+          <button
+            type="button"
+            onClick={() => setShowRequestQR((prev) => !prev)}
+            className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-700 transition-all hover:bg-zinc-100 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200"
+          >
+            <QrCode className="h-3.5 w-3.5 text-violet-500 dark:text-violet-400" />
+            <span>
+              {showRequestQR ? 'Hide request QR' : `No code yet? Ask ${tab.h}`}
+            </span>
+          </button>
+
+          {showRequestQR && (
+            <div className="mt-3 space-y-3">
+              <div>
+                <label
+                  htmlFor="settle-friend-name"
+                  className="block text-[11px] font-semibold text-zinc-500 dark:text-zinc-400"
+                >
+                  Your name (shown to {tab.h})
+                </label>
+                <input
+                  id="settle-friend-name"
+                  type="text"
+                  value={friendName}
+                  onChange={(e) => setFriendName(e.target.value)}
+                  maxLength={24}
+                  placeholder="Your name"
+                  className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-950 focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#09090B] dark:text-zinc-50"
+                />
+              </div>
+
+              <div className="flex flex-col items-center rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-zinc-200/80 dark:ring-transparent">
+                <QRCodeSVG
+                  value={requestInfo.code}
+                  size={168}
+                  level="M"
+                  marginSize={1}
+                  bgColor="#FFFFFF"
+                  fgColor="#09090B"
+                  title={`Settle request QR for ${tab.t}`}
+                  className="h-auto w-[168px]"
+                />
+                <p className="mt-2 text-center text-[11px] text-zinc-600">
+                  Let {tab.h} scan this in Scan, or send it below.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleShare()}
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-[#8B5CF6] px-3 py-2 text-xs font-semibold text-white transition-all hover:bg-violet-500 active:scale-95"
+                >
+                  <Share2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>Send request</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopy()}
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-800 transition-all hover:bg-zinc-100 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.08]"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                      <span className="text-emerald-600 dark:text-emerald-300">Copied!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                      <span>Copy request</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -369,6 +393,7 @@ export function HostDecisionModal({
   const [note, setNote] = useState('');
   const [result, setResult] = useState<HostDecisionResult | null>(null);
   const [copied, setCopied] = useState(false);
+  const [showQR, setShowQR] = useState(false);
 
   if (!hostTab) {
     return (
@@ -616,31 +641,44 @@ export function HostDecisionModal({
             )}
 
             {result.status === 'approved' && result.shortCode && (
-              <div className="mt-3 rounded-2xl border border-emerald-500/30 bg-emerald-50/90 px-4 py-3 text-center dark:border-emerald-400/30 dark:bg-emerald-500/10">
+              <div className="mt-3 rounded-2xl border border-emerald-500/30 bg-emerald-50/90 px-4 py-3.5 text-center dark:border-emerald-400/30 dark:bg-emerald-500/10">
                 <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                   Approval code
                 </p>
-                <p className="mt-1 font-mono text-2xl font-bold tracking-[0.22em] text-zinc-950 select-all dark:text-zinc-50">
+                <p className="mt-1 font-mono text-3xl font-bold tracking-[0.22em] text-zinc-950 select-all dark:text-zinc-50">
                   {formatApprovalCodeDisplay(result.shortCode)}
                 </p>
                 <p className="mt-1 text-[10px] text-zinc-600 dark:text-zinc-400">
-                  Read this aloud or tap Copy code. No long text needed.
+                  Just tell {result.targetFriend || request.f} this code, or send below.
                 </p>
               </div>
             )}
 
-            <div className="mt-3.5 flex flex-col items-center rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-zinc-200/80 dark:ring-transparent">
-              <QRCodeSVG
-                value={result.code}
-                size={168}
-                level="M"
-                marginSize={1}
-                bgColor="#FFFFFF"
-                fgColor="#09090B"
-                title="Host settlement reply QR"
-                className="h-auto w-[168px]"
-              />
-            </div>
+            {(result.status === 'declined' || !result.shortCode || showQR) && (
+              <div className="mt-3.5 flex flex-col items-center rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-zinc-200/80 dark:ring-transparent">
+                <QRCodeSVG
+                  value={result.code}
+                  size={168}
+                  level="M"
+                  marginSize={1}
+                  bgColor="#FFFFFF"
+                  fgColor="#09090B"
+                  title="Host settlement reply QR"
+                  className="h-auto w-[168px]"
+                />
+              </div>
+            )}
+
+            {result.status === 'approved' && result.shortCode && (
+              <button
+                type="button"
+                onClick={() => setShowQR((prev) => !prev)}
+                className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-500 hover:text-violet-600 dark:text-zinc-400 dark:hover:text-violet-300"
+              >
+                <QrCode className="h-3.5 w-3.5" />
+                <span>{showQR ? 'Hide QR' : 'Show QR instead'}</span>
+              </button>
+            )}
 
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button
@@ -705,6 +743,7 @@ export function HostSettleManagerModal({
 }: HostSettleManagerModalProps) {
   const [view, setView] = useState<'manage' | 'broadcast'>(initialView);
   const [copied, setCopied] = useState(false);
+  const [showQR, setShowQR] = useState(false);
 
   const recipients = useMemo(() => getTabRecipients(tab), [tab]);
   const progress = useMemo(() => getSettlementProgress(tab), [tab]);
@@ -921,30 +960,42 @@ export function HostSettleManagerModal({
         ) : (
           <>
             <p className="mt-3 text-center text-xs text-zinc-500 dark:text-zinc-400">
-              Share this short code or QR. Friends who enter or scan it mark their copy Settled.
+              Friends simply enter this code to mark their copy Settled.
             </p>
             {shortCode && (
-              <div className="mt-3 rounded-2xl border border-violet-300/60 bg-violet-50/90 px-4 py-3 text-center dark:border-violet-400/30 dark:bg-violet-500/10">
+              <div className="mt-3 rounded-2xl border border-violet-300/60 bg-violet-50/90 px-4 py-3.5 text-center dark:border-violet-400/30 dark:bg-violet-500/10">
                 <p className="text-[11px] font-semibold text-violet-700 dark:text-violet-300">
                   Approval code
                 </p>
-                <p className="mt-1 font-mono text-2xl font-bold tracking-[0.22em] text-zinc-950 select-all dark:text-zinc-50">
+                <p className="mt-1 font-mono text-3xl font-bold tracking-[0.22em] text-zinc-950 select-all dark:text-zinc-50">
                   {formatApprovalCodeDisplay(shortCode)}
                 </p>
               </div>
             )}
-            <div className="mt-3 flex flex-col items-center rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-zinc-200/80 dark:ring-transparent">
-              <QRCodeSVG
-                value={settleAllCode}
-                size={168}
-                level="M"
-                marginSize={1}
-                bgColor="#FFFFFF"
-                fgColor="#09090B"
-                title={`Settled code for ${tab.t}`}
-                className="h-auto w-[168px]"
-              />
-            </div>
+            {(!shortCode || showQR) && (
+              <div className="mt-3 flex flex-col items-center rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-zinc-200/80 dark:ring-transparent">
+                <QRCodeSVG
+                  value={settleAllCode}
+                  size={168}
+                  level="M"
+                  marginSize={1}
+                  bgColor="#FFFFFF"
+                  fgColor="#09090B"
+                  title={`Settled code for ${tab.t}`}
+                  className="h-auto w-[168px]"
+                />
+              </div>
+            )}
+            {shortCode && (
+              <button
+                type="button"
+                onClick={() => setShowQR((prev) => !prev)}
+                className="mx-auto mt-2.5 flex items-center gap-1 text-[11px] font-semibold text-zinc-500 hover:text-violet-600 dark:text-zinc-400 dark:hover:text-violet-300"
+              >
+                <QrCode className="h-3.5 w-3.5" />
+                <span>{showQR ? 'Hide QR' : 'Show QR instead'}</span>
+              </button>
+            )}
 
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button

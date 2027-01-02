@@ -822,12 +822,12 @@ export function HomeView({
                             ) : tab.settleState === 'declined' ? (
                               <>
                                 <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                                <span>Request again</span>
+                                <span>Try again</span>
                               </>
                             ) : (
                               <>
                                 <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                                <span>Request settle</span>
+                                <span>Settle</span>
                               </>
                             )}
                           </button>
