@@ -3,11 +3,13 @@ import {
   ChevronDown,
   Crown,
   Dices,
+  KeyRound,
   MapPin,
   Menu,
   Minus,
   Plus,
   QrCode,
+  RefreshCw,
   Sparkles,
   Trash2,
   User,
@@ -37,8 +39,11 @@ import {
   spinRouletteWeights,
 } from '../lib/splitMath';
 import {
+  type ApprovalCodeMode,
   computeHostCommitment,
-  generateSettleSecret,
+  filterCodeByMode,
+  formatApprovalCodeDisplay,
+  generateApprovalCode,
 } from '../lib/settlement';
 import {
   type HostProfile,
@@ -116,6 +121,9 @@ export function CreateView({
   const [bankName, setBankName] = useState(hostProfile.bankName ?? '');
   const [raastId, setRaastId] = useState(hostProfile.raastId);
   const [showDetails, setShowDetails] = useState(!hostProfile.name.trim());
+  const [showApprovalCode, setShowApprovalCode] = useState(false);
+  const [approvalMode, setApprovalMode] = useState<ApprovalCodeMode>('both');
+  const [approvalCode, setApprovalCode] = useState(() => generateApprovalCode('both'));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -450,9 +458,19 @@ export function CreateView({
         )
       : Math.max(1, perPerson);
 
+    const cleanedApproval = filterCodeByMode(approvalCode, approvalMode);
+    if (cleanedApproval.length > 0 && cleanedApproval.length < 4) {
+      setShowApprovalCode(true);
+      setError('Approval code needs at least 4 characters.');
+      return;
+    }
+
     const trimmedSpot = spotName.trim().slice(0, 60);
     const newId = generateTabId();
-    const settleSecret = generateSettleSecret();
+    const settleSecret =
+      cleanedApproval.length >= 4
+        ? cleanedApproval
+        : generateApprovalCode(approvalMode);
     const hc = computeHostCommitment(settleSecret, newId);
 
     const newTab: SplitzoTab = {
@@ -1178,6 +1196,116 @@ export function CreateView({
                     className="mt-1.5 min-h-[46px] w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-4 font-mono text-sm text-zinc-950 placeholder:font-sans placeholder:text-zinc-400 focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#09090B]/80 dark:text-zinc-50 dark:placeholder:text-zinc-600 dark:focus:border-violet-400/60"
                   />
                 </div>
+              </div>
+            )}
+          </div>
+
+          {/* Custom approval code accordion */}
+          <div className="overflow-hidden rounded-3xl border border-zinc-200 bg-white/90 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-[#111113]/90 dark:shadow-none">
+            <button
+              type="button"
+              onClick={() => setShowApprovalCode((prev) => !prev)}
+              aria-expanded={showApprovalCode}
+              className="flex min-h-[60px] w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors hover:bg-zinc-50 dark:hover:bg-white/[0.02]"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-zinc-100 text-zinc-600 dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-300">
+                  <KeyRound className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+                    Approval code
+                  </p>
+                  <p className="truncate font-mono text-xs text-zinc-500">
+                    {approvalMode === 'numeric'
+                      ? 'Numbers'
+                      : approvalMode === 'alpha'
+                        ? 'Letters'
+                        : 'Mixed'}{' '}
+                    · {formatApprovalCodeDisplay(approvalCode || 'AUTO')}
+                  </p>
+                </div>
+              </div>
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-violet-600 transition-transform dark:text-violet-300 ${
+                  showApprovalCode ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {showApprovalCode && (
+              <div className="space-y-3 border-t border-zinc-200/80 px-5 pb-5 pt-4 dark:border-white/[0.08]">
+                <div className="flex items-center gap-1.5">
+                  {(
+                    [
+                      {id: 'numeric', label: '123 Numbers'},
+                      {id: 'alpha', label: 'ABC Letters'},
+                      {id: 'both', label: 'A1B Both'},
+                    ] as const
+                  ).map((opt) => {
+                    const active = approvalMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setApprovalMode(opt.id);
+                          setApprovalCode(generateApprovalCode(opt.id));
+                          if (error) setError(null);
+                        }}
+                        className={`min-h-[32px] flex-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all active:scale-95 ${
+                          active
+                            ? 'border-violet-500 bg-[#8B5CF6] text-white'
+                            : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-violet-400/50 hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    id="approval-code"
+                    type="text"
+                    inputMode={approvalMode === 'numeric' ? 'numeric' : 'text'}
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={approvalCode}
+                    onChange={(e) => {
+                      setApprovalCode(filterCodeByMode(e.target.value, approvalMode));
+                      if (error) setError(null);
+                    }}
+                    placeholder={
+                      approvalMode === 'numeric'
+                        ? 'e.g. 4829'
+                        : approvalMode === 'alpha'
+                          ? 'e.g. CHAI'
+                          : 'e.g. OK74'
+                    }
+                    maxLength={12}
+                    aria-label="Custom approval code"
+                    className="min-h-[46px] min-w-0 flex-1 rounded-2xl border border-zinc-200 bg-zinc-50 px-4 font-mono text-base font-bold tracking-[0.18em] text-zinc-950 placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-zinc-400 focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#09090B]/80 dark:text-zinc-50 dark:placeholder:text-zinc-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setApprovalCode(generateApprovalCode(approvalMode));
+                      if (error) setError(null);
+                    }}
+                    aria-label="Generate random approval code"
+                    title="Generate new code"
+                    className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-2xl border border-zinc-200 bg-zinc-50 text-zinc-600 transition-all hover:border-violet-400/50 hover:text-violet-600 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:text-violet-300"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <p className="text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
+                  4 to 12 chars. Kept private until you approve a friend or settle the bill.
+                </p>
               </div>
             )}
           </div>

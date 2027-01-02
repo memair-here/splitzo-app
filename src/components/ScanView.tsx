@@ -26,6 +26,7 @@ import {
 import {copyToClipboard} from '../lib/storage';
 import {
   type SettleRequestPayload,
+  extractShortApprovalCode,
   getBaseTabId,
   parseSettleAll,
   parseSettleRequest,
@@ -62,7 +63,7 @@ interface ScanViewProps {
     note: string,
     targetRecipientId?: string
   ) => HostDecisionResult;
-  onApplyHostReply: (rawCode: string) => GuestReplyOutcome;
+  onApplyHostReply: (rawCode: string, targetTabId?: string) => GuestReplyOutcome;
   onBack: () => void;
   onViewTabs: () => void;
   onOpenMenu: () => void;
@@ -359,9 +360,21 @@ export function ScanView({
       void handleDecodedPayload(trimmed);
       return;
     }
+    if (extractShortApprovalCode(trimmed)) {
+      isLockedRef.current = true;
+      setShowFallback(false);
+      setPastedCode('');
+      setPasteError(null);
+      void stopScanner().then(() => {
+        if (isMountedRef.current) {
+          setReplyOutcome(onApplyHostReply(trimmed));
+        }
+      });
+      return;
+    }
     const parsed = parseQRPayload(trimmed);
     if (!parsed) {
-      setPasteError('Invalid code. Paste a bill, settle request, reply, or settle-all code.');
+      setPasteError('Enter an approval code (e.g. 4829) or paste a bill QR code.');
       return;
     }
     setPasteError(null);
@@ -549,7 +562,7 @@ export function ScanView({
                   setPastedCode(e.target.value);
                   if (pasteError) setPasteError(null);
                 }}
-                placeholder='Paste code: {"id":"spz_...","c":"USD",...}'
+                placeholder="Enter approval code (e.g. 4829) or paste bill code"
                 className="w-full rounded-2xl border border-zinc-200 bg-zinc-50 p-3 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#09090B]/80 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-violet-400/60"
               />
               {pasteError && (
@@ -634,7 +647,7 @@ export function ScanView({
                   setPastedCode(e.target.value);
                   if (pasteError) setPasteError(null);
                 }}
-                placeholder='Paste code: {"id":"spz_...","c":"USD",...}'
+                placeholder="Enter approval code (e.g. 4829) or paste bill code"
                 className="w-full rounded-2xl border border-zinc-200 bg-zinc-50 p-3 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#09090B]/80 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-violet-400/60"
               />
               {pasteError && (

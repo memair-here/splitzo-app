@@ -20,8 +20,10 @@ import {
   buildSettleAllMessage,
   buildSettleRequestMessage,
   buildSettleResponseMessage,
+  formatApprovalCodeDisplay,
   generateRequestNonce,
   getBaseTabId,
+  normalizeApprovalCode,
   serializeSettleAll,
   serializeSettleRequest,
   serializeSettleResponse,
@@ -38,6 +40,7 @@ export interface HostDecisionResult {
   status: 'approved' | 'declined';
   code: string;
   message: string;
+  shortCode?: string;
   note?: string;
   nextTabStatus?: TabStatus;
   paidCount?: number;
@@ -65,7 +68,7 @@ interface GuestSettleRequestModalProps {
     friendName: string,
     nonce?: string
   ) => {nonce: string; friendName: string};
-  onSubmitHostReply: (rawCode: string) => GuestReplyOutcome;
+  onSubmitHostReply: (rawCode: string, targetTabId?: string) => GuestReplyOutcome;
   onClose: () => void;
 }
 
@@ -144,7 +147,7 @@ export function GuestSettleRequestModal({
   const handleApplyReply = () => {
     const trimmed = replyInput.trim();
     if (!trimmed) return;
-    const outcome = onSubmitHostReply(trimmed);
+    const outcome = onSubmitHostReply(trimmed, tab.id);
     setReplyOutcome(outcome);
     if (outcome.ok && outcome.approved) {
       setReplyInput('');
@@ -270,27 +273,30 @@ export function GuestSettleRequestModal({
           </button>
         </div>
 
-        {/* Inline host reply or settle-all paste box so friends can finish approval in one place */}
+        {/* Inline host approval code box so friends can type a short code like 4829 or paste a message */}
         <div className="mt-4 border-t border-zinc-200/80 pt-3.5 dark:border-white/[0.08]">
           <p className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
-            Got a reply or settle-all code from {tab.h}?
+            Have {tab.h}&apos;s approval code?
           </p>
           <div className="mt-1.5 flex items-center gap-1.5">
             <input
               type="text"
               value={replyInput}
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
               onChange={(e) => {
                 setReplyInput(e.target.value);
                 if (replyOutcome) setReplyOutcome(null);
               }}
-              placeholder="Paste reply code..."
-              aria-label="Host reply code"
-              className="min-h-[38px] min-w-0 flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 font-mono text-[11px] text-zinc-900 placeholder:font-sans placeholder:text-zinc-400 focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#09090B] dark:text-zinc-100 dark:placeholder:text-zinc-600"
+              placeholder="Enter code (e.g. 4829)"
+              aria-label="Host approval code"
+              className="min-h-[40px] min-w-0 flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 font-mono text-sm font-semibold tracking-wider text-zinc-900 placeholder:font-sans placeholder:text-xs placeholder:font-normal placeholder:tracking-normal placeholder:text-zinc-400 focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#09090B] dark:text-zinc-100 dark:placeholder:text-zinc-600"
             />
             <button
               type="button"
               onClick={handleApplyReply}
-              className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl border border-violet-400/40 bg-violet-500/12 px-3 text-xs font-semibold text-violet-700 transition-all hover:bg-violet-500/20 active:scale-95 dark:text-violet-200"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border border-violet-400/40 bg-violet-500/12 px-3 text-xs font-semibold text-violet-700 transition-all hover:bg-violet-500/20 active:scale-95 dark:text-violet-200"
             >
               <ClipboardPaste className="h-3.5 w-3.5" />
               <span>Verify</span>
@@ -411,7 +417,11 @@ export function HostDecisionModal({
 
   const handleCopy = async () => {
     if (!result) return;
-    const ok = await copyToClipboard(result.code);
+    const textToCopy =
+      result.status === 'approved' && result.shortCode
+        ? normalizeApprovalCode(result.shortCode)
+        : result.code;
+    const ok = await copyToClipboard(textToCopy);
     if (ok) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
@@ -605,16 +615,30 @@ export function HostDecisionModal({
               </div>
             )}
 
+            {result.status === 'approved' && result.shortCode && (
+              <div className="mt-3 rounded-2xl border border-emerald-500/30 bg-emerald-50/90 px-4 py-3 text-center dark:border-emerald-400/30 dark:bg-emerald-500/10">
+                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  Approval code
+                </p>
+                <p className="mt-1 font-mono text-2xl font-bold tracking-[0.22em] text-zinc-950 select-all dark:text-zinc-50">
+                  {formatApprovalCodeDisplay(result.shortCode)}
+                </p>
+                <p className="mt-1 text-[10px] text-zinc-600 dark:text-zinc-400">
+                  Read this aloud or tap Copy code. No long text needed.
+                </p>
+              </div>
+            )}
+
             <div className="mt-3.5 flex flex-col items-center rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-zinc-200/80 dark:ring-transparent">
               <QRCodeSVG
                 value={result.code}
-                size={180}
+                size={168}
                 level="M"
                 marginSize={1}
                 bgColor="#FFFFFF"
                 fgColor="#09090B"
                 title="Host settlement reply QR"
-                className="h-auto w-[180px]"
+                className="h-auto w-[168px]"
               />
             </div>
 
@@ -698,13 +722,15 @@ export function HostSettleManagerModal({
     });
   }, [tab.id, tab.originId, tab.h, tab.settleSecret]);
 
+  const shortCode = tab.settleSecret ? normalizeApprovalCode(tab.settleSecret) : undefined;
+
   const settleAllMessage = useMemo(
-    () => buildSettleAllMessage(tab, settleAllCode),
-    [tab, settleAllCode]
+    () => buildSettleAllMessage(tab, settleAllCode, shortCode),
+    [tab, settleAllCode, shortCode]
   );
 
   const handleCopy = async () => {
-    const ok = await copyToClipboard(settleAllCode);
+    const ok = await copyToClipboard(shortCode || settleAllCode);
     if (ok) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
@@ -895,18 +921,28 @@ export function HostSettleManagerModal({
         ) : (
           <>
             <p className="mt-3 text-center text-xs text-zinc-500 dark:text-zinc-400">
-              Any friend who scans or pastes this signed code will have their copy automatically marked Settled.
+              Share this short code or QR. Friends who enter or scan it mark their copy Settled.
             </p>
+            {shortCode && (
+              <div className="mt-3 rounded-2xl border border-violet-300/60 bg-violet-50/90 px-4 py-3 text-center dark:border-violet-400/30 dark:bg-violet-500/10">
+                <p className="text-[11px] font-semibold text-violet-700 dark:text-violet-300">
+                  Approval code
+                </p>
+                <p className="mt-1 font-mono text-2xl font-bold tracking-[0.22em] text-zinc-950 select-all dark:text-zinc-50">
+                  {formatApprovalCodeDisplay(shortCode)}
+                </p>
+              </div>
+            )}
             <div className="mt-3 flex flex-col items-center rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-zinc-200/80 dark:ring-transparent">
               <QRCodeSVG
                 value={settleAllCode}
-                size={180}
+                size={168}
                 level="M"
                 marginSize={1}
                 bgColor="#FFFFFF"
                 fgColor="#09090B"
                 title={`Settled code for ${tab.t}`}
-                className="h-auto w-[180px]"
+                className="h-auto w-[168px]"
               />
             </div>
 

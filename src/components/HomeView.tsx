@@ -69,7 +69,7 @@ interface HomeViewProps {
     friendName: string,
     nonce?: string
   ) => {nonce: string; friendName: string};
-  onApplyHostReply: (rawCode: string) => GuestReplyOutcome;
+  onApplyHostReply: (rawCode: string, targetTabId?: string) => GuestReplyOutcome;
   onDeleteTab: (id: string) => void;
 }
 

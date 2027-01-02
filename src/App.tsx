@@ -13,6 +13,7 @@ import {type CurrencyCode, DEFAULT_CURRENCY, formatCurrency} from './lib/currenc
 import {
   type SettleRequestPayload,
   buildSettleResponseMessage,
+  extractShortApprovalCode,
   generateRequestNonce,
   getBaseTabId,
   parseSettleAll,
@@ -401,12 +402,14 @@ export default function App() {
         targetFriend,
         approved,
         code,
-        note || undefined
+        note || undefined,
+        approved ? hostTab.settleSecret : undefined
       );
       return {
         status: approved ? 'approved' : 'declined',
         code,
         message,
+        ...(approved && hostTab.settleSecret ? {shortCode: hostTab.settleSecret} : {}),
         ...(note ? {note} : {}),
         nextTabStatus,
         paidCount,
@@ -418,125 +421,180 @@ export default function App() {
     []
   );
 
-  const handleApplyHostReply = useCallback((rawCode: string): GuestReplyOutcome => {
-    // 1. Check for host-initiated settle-all broadcast code first (no nonce needed).
-    const settleAll = parseSettleAll(rawCode);
-    if (settleAll) {
-      const match = tabsRef.current.find(
-        (t) => t.role === 'guest' && getBaseTabId(t) === settleAll.id
-      );
-      if (!match) {
-        return {ok: false, error: 'No matching friend bill found on this phone.'};
-      }
-      const valid = verifyHostProof(settleAll.proof, getBaseTabId(match), match.hc);
-      if (!valid) {
+  const handleApplyHostReply = useCallback(
+    (rawCode: string, targetTabId?: string): GuestReplyOutcome => {
+      // 1. Check for host-initiated settle-all broadcast code first (no nonce needed).
+      const settleAll = parseSettleAll(rawCode);
+      if (settleAll) {
+        const match = tabsRef.current.find(
+          (t) =>
+            t.role === 'guest' &&
+            (!targetTabId || t.id === targetTabId) &&
+            getBaseTabId(t) === settleAll.id
+        );
+        if (!match) {
+          return {ok: false, error: 'No matching friend bill found on this phone.'};
+        }
+        const valid = verifyHostProof(settleAll.proof, getBaseTabId(match), match.hc);
+        if (!valid) {
+          return {
+            ok: false,
+            error: 'Could not verify host signature. Only the host can settle everyone.',
+          };
+        }
+        const nowSec = Math.floor(Date.now() / 1000);
+        const next = tabsRef.current.map((t) =>
+          t.id === match.id
+            ? {
+                ...t,
+                status: 'settled' as const,
+                settledAt: nowSec,
+                settleState: 'approved' as const,
+                settleNote: settleAll.note,
+              }
+            : t
+        );
+        tabsRef.current = next;
+        saveTabs(next);
+        setTabs(next);
         return {
-          ok: false,
-          error: 'Could not verify host signature. Only the host can settle everyone.',
+          ok: true,
+          approved: true,
+          isSettleAll: true,
+          tabTitle: match.t,
+          hostName: match.h,
+          amountLabel: formatCurrency(match.s, match.c),
+          note: settleAll.note,
         };
       }
-      const nowSec = Math.floor(Date.now() / 1000);
-      const next = tabsRef.current.map((t) =>
-        t.id === match.id
-          ? {
-              ...t,
-              status: 'settled' as const,
-              settledAt: nowSec,
-              settleState: 'approved' as const,
-              settleNote: settleAll.note,
-            }
-          : t
-      );
-      tabsRef.current = next;
-      saveTabs(next);
-      setTabs(next);
-      return {
-        ok: true,
-        approved: true,
-        isSettleAll: true,
-        tabTitle: match.t,
-        hostName: match.h,
-        amountLabel: formatCurrency(match.s, match.c),
-        note: settleAll.note,
-      };
-    }
 
-    // 2. Otherwise parse per-friend approve/decline reply.
-    const res = parseSettleResponse(rawCode);
-    if (!res) {
-      return {ok: false, error: 'Invalid reply code. Ask the host to share it again.'};
-    }
+      // 2. Check for per-friend approve/decline JSON reply.
+      const res = parseSettleResponse(rawCode);
+      if (res) {
+        const match = tabsRef.current.find(
+          (t) =>
+            t.role === 'guest' &&
+            (!targetTabId || t.id === targetTabId) &&
+            getBaseTabId(t) === res.id
+        );
+        if (!match) {
+          return {ok: false, error: 'No matching friend bill found on this phone.'};
+        }
+        if (match.settleNonce && match.settleNonce !== res.rn) {
+          return {
+            ok: false,
+            error: 'This reply belongs to a different friend or request.',
+          };
+        }
 
-    const match = tabsRef.current.find(
-      (t) => t.role === 'guest' && getBaseTabId(t) === res.id
-    );
-    if (!match) {
-      return {ok: false, error: 'No matching friend bill found on this phone.'};
-    }
-    if (match.settleNonce && match.settleNonce !== res.rn) {
-      return {
-        ok: false,
-        error: 'This reply belongs to a different friend or request.',
-      };
-    }
-
-    if (res.ok === 1) {
-      const valid = verifyHostProof(res.proof, getBaseTabId(match), match.hc);
-      if (!valid) {
-        return {
-          ok: false,
-          error: 'Could not verify host approval. Only the host device can approve.',
-        };
-      }
-      const nowSec = Math.floor(Date.now() / 1000);
-      const next = tabsRef.current.map((t) =>
-        t.id === match.id
-          ? {
-              ...t,
-              status: 'settled' as const,
-              settledAt: nowSec,
-              settleState: 'approved' as const,
-              settleNote: res.note,
-            }
-          : t
-      );
-      tabsRef.current = next;
-      saveTabs(next);
-      setTabs(next);
-      return {
-        ok: true,
-        approved: true,
-        tabTitle: match.t,
-        hostName: match.h,
-        amountLabel: formatCurrency(match.s, match.c),
-        note: res.note,
-      };
-    }
-
-    // Host declined: keep tab strictly pending!
-    const next = tabsRef.current.map((t) =>
-      t.id === match.id
-        ? {
-            ...t,
-            status: 'pending' as const,
-            settledAt: undefined,
-            settleState: 'declined' as const,
-            settleNote: res.note,
+        if (res.ok === 1) {
+          const valid = verifyHostProof(res.proof, getBaseTabId(match), match.hc);
+          if (!valid) {
+            return {
+              ok: false,
+              error: 'Could not verify host approval. Only the host device can approve.',
+            };
           }
-        : t
-    );
-    tabsRef.current = next;
-    saveTabs(next);
-    setTabs(next);
-    return {
-      ok: true,
-      approved: false,
-      tabTitle: match.t,
-      hostName: match.h,
-      amountLabel: formatCurrency(match.s, match.c),
-      note: res.note,
-    };
-  }, []);
+          const nowSec = Math.floor(Date.now() / 1000);
+          const next = tabsRef.current.map((t) =>
+            t.id === match.id
+              ? {
+                  ...t,
+                  status: 'settled' as const,
+                  settledAt: nowSec,
+                  settleState: 'approved' as const,
+                  settleNote: res.note,
+                }
+              : t
+          );
+          tabsRef.current = next;
+          saveTabs(next);
+          setTabs(next);
+          return {
+            ok: true,
+            approved: true,
+            tabTitle: match.t,
+            hostName: match.h,
+            amountLabel: formatCurrency(match.s, match.c),
+            note: res.note,
+          };
+        }
+
+        // Host declined: keep tab strictly pending!
+        const next = tabsRef.current.map((t) =>
+          t.id === match.id
+            ? {
+                ...t,
+                status: 'pending' as const,
+                settledAt: undefined,
+                settleState: 'declined' as const,
+                settleNote: res.note,
+              }
+            : t
+        );
+        tabsRef.current = next;
+        saveTabs(next);
+        setTabs(next);
+        return {
+          ok: true,
+          approved: false,
+          tabTitle: match.t,
+          hostName: match.h,
+          amountLabel: formatCurrency(match.s, match.c),
+          note: res.note,
+        };
+      }
+
+      // 3. Short custom/generated host approval code (e.g. "4829", "CHAI", "K7M 4P9").
+      const shortCode = extractShortApprovalCode(rawCode);
+      if (!shortCode) {
+        return {ok: false, error: 'Enter the approval code from your host or scan their QR.'};
+      }
+
+      const candidates = tabsRef.current.filter((t) => {
+        if (t.role !== 'guest') return false;
+        if (targetTabId) return t.id === targetTabId;
+        return t.status !== 'settled';
+      });
+      if (candidates.length === 0) {
+        return {ok: false, error: 'No pending friend bill found on this phone.'};
+      }
+
+      const matched = candidates.find(
+        (t) => Boolean(t.hc) && verifyHostProof(shortCode, getBaseTabId(t), t.hc)
+      );
+      if (!matched) {
+        return {
+          ok: false,
+          error: 'Wrong approval code. Double-check with the host.',
+        };
+      }
+
+      const nowSec = Math.floor(Date.now() / 1000);
+      const next = tabsRef.current.map((t) =>
+        t.id === matched.id
+          ? {
+              ...t,
+              status: 'settled' as const,
+              settledAt: nowSec,
+              settleState: 'approved' as const,
+              settleNote: undefined,
+            }
+          : t
+      );
+      tabsRef.current = next;
+      saveTabs(next);
+      setTabs(next);
+      return {
+        ok: true,
+        approved: true,
+        tabTitle: matched.t,
+        hostName: matched.h,
+        amountLabel: formatCurrency(matched.s, matched.c),
+      };
+    },
+    []
+  );
 
   const handleDeleteTab = useCallback((id: string) => {
     setTabs((prev) => {

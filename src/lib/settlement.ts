@@ -147,8 +147,84 @@ export function generateRandomToken(length = 12): string {
   return out.join('');
 }
 
-export function generateSettleSecret(): string {
-  return generateRandomToken(12);
+export type ApprovalCodeMode = 'numeric' | 'alpha' | 'both';
+
+export function normalizeApprovalCode(raw: string): string {
+  return raw.replace(/[\s-]+/g, '').trim().toUpperCase().slice(0, 16);
+}
+
+export function filterCodeByMode(raw: string, mode: ApprovalCodeMode): string {
+  const cleaned = raw.replace(/[\s-]+/g, '').toUpperCase();
+  if (mode === 'numeric') return cleaned.replace(/[^0-9]/g, '').slice(0, 12);
+  if (mode === 'alpha') return cleaned.replace(/[^A-Z]/g, '').slice(0, 12);
+  return cleaned.replace(/[^A-Z0-9]/g, '').slice(0, 12);
+}
+
+function randomFromAlphabet(alphabet: string, length: number): string {
+  const out: string[] = [];
+  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.getRandomValues === 'function') {
+    const buf = new Uint8Array(length);
+    globalThis.crypto.getRandomValues(buf);
+    for (let i = 0; i < length; i++) {
+      out.push(alphabet[buf[i] % alphabet.length]);
+    }
+    return out.join('');
+  }
+  for (let i = 0; i < length; i++) {
+    out.push(alphabet[Math.floor(Math.random() * alphabet.length)]);
+  }
+  return out.join('');
+}
+
+export function generateApprovalCode(
+  mode: ApprovalCodeMode = 'both',
+  length?: number
+): string {
+  if (mode === 'numeric') {
+    const len = length ?? 6;
+    const first = randomFromAlphabet('123456789', 1);
+    const rest = len > 1 ? randomFromAlphabet('0123456789', len - 1) : '';
+    return `${first}${rest}`;
+  }
+  if (mode === 'alpha') {
+    const len = length ?? 5;
+    return randomFromAlphabet('ABCDEFGHJKLMNPQRSTUVWXYZ', len);
+  }
+  const len = length ?? 6;
+  return randomFromAlphabet('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', len);
+}
+
+export function formatApprovalCodeDisplay(code: string): string {
+  const clean = normalizeApprovalCode(code);
+  if (clean.length <= 5) return clean;
+  if (clean.length === 6) return `${clean.slice(0, 3)} ${clean.slice(3)}`;
+  if (clean.length === 8) return `${clean.slice(0, 4)} ${clean.slice(4)}`;
+  return clean.replace(/(.{4})(?=.)/g, '$1 ');
+}
+
+export function isShortApprovalCode(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.includes('{') || trimmed.includes('}')) return false;
+  const compact = trimmed.replace(/[\s-]+/g, '');
+  return /^[a-z0-9]{4,16}$/i.test(compact);
+}
+
+export function extractShortApprovalCode(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (isShortApprovalCode(trimmed)) {
+    return trimmed.replace(/[\s-]+/g, '');
+  }
+  const match = trimmed.match(/approval\s+code\s*:\s*\*?([a-z0-9][a-z0-9\s-]{2,18}[a-z0-9])\*?/i);
+  if (match) {
+    const candidate = match[1].replace(/[\s-]+/g, '');
+    if (/^[a-z0-9]{4,16}$/i.test(candidate)) return candidate;
+  }
+  return null;
+}
+
+export function generateSettleSecret(mode: ApprovalCodeMode = 'both'): string {
+  return generateApprovalCode(mode);
 }
 
 export function generateRequestNonce(): string {
@@ -171,7 +247,22 @@ export function verifyHostProof(
   if (!proof || !proof.trim()) {
     return false;
   }
-  return computeHostCommitment(proof.trim(), tabId) === expectedCommitment;
+  const trimmed = proof.trim();
+  const compact = trimmed.replace(/[\s-]+/g, '');
+  const candidates = new Set([
+    trimmed,
+    trimmed.toUpperCase(),
+    trimmed.toLowerCase(),
+    compact,
+    compact.toUpperCase(),
+    compact.toLowerCase(),
+  ]);
+  for (const candidate of candidates) {
+    if (candidate && computeHostCommitment(candidate, tabId) === expectedCommitment) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function getBaseTabId(tab: Pick<SplitzoTab, 'id' | 'originId'>): string {
@@ -301,7 +392,8 @@ export function buildSettleResponseMessage(
   friendName: string,
   approved: boolean,
   code: string,
-  note?: string
+  note?: string,
+  shortCode?: string
 ): string {
   const headline = approved
     ? `*Splitzo Settlement Approved*`
@@ -315,7 +407,14 @@ export function buildSettleResponseMessage(
   if (note && note.trim()) {
     lines.push(`Note: ${note.trim()}`);
   }
-  lines.push(`Open Splitzo -> Scan -> Paste this reply code:`, code);
+  if (approved && shortCode && shortCode.trim()) {
+    lines.push(
+      `Approval code: *${formatApprovalCodeDisplay(shortCode)}*`,
+      `Enter this code in Splitzo to mark your bill Settled.`
+    );
+  } else {
+    lines.push(`Open Splitzo -> Scan -> Paste this reply code:`, code);
+  }
   return lines.join('\n');
 }
 
@@ -387,8 +486,17 @@ export function parseSettleAll(raw: string): SettleAllPayload | null {
 
 export function buildSettleAllMessage(
   tab: SplitzoTab,
-  code: string
+  code: string,
+  shortCode?: string
 ): string {
+  if (shortCode && shortCode.trim()) {
+    return [
+      `*Splitzo Bill Settled*`,
+      `${tab.h} marked *${tab.t}* (${formatCurrency(tab.a, tab.c)}) as settled for everyone.`,
+      `Approval code: *${formatApprovalCodeDisplay(shortCode)}*`,
+      `Enter this code in Splitzo to mark your copy Settled.`,
+    ].join('\n');
+  }
   return [
     `*Splitzo Bill Settled*`,
     `${tab.h} marked *${tab.t}* (${formatCurrency(tab.a, tab.c)}) as settled for everyone.`,
