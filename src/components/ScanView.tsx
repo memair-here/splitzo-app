@@ -25,6 +25,13 @@ import {
 } from '../lib/currencies';
 import {copyToClipboard} from '../lib/storage';
 import {
+  type SettleRequestPayload,
+  getBaseTabId,
+  parseSettleAll,
+  parseSettleRequest,
+  parseSettleResponse,
+} from '../lib/settlement';
+import {
   type SplitMode,
   type SplitParticipant,
   type SplitzoQRPayload,
@@ -32,6 +39,12 @@ import {
   generateTabId,
   parseQRPayload,
 } from '../types/tab';
+import {
+  type GuestReplyOutcome,
+  GuestResponseResultModal,
+  HostDecisionModal,
+  type HostDecisionResult,
+} from './SettleHandshakeModal';
 
 export interface ClaimResult {
   tab: SplitzoTab;
@@ -39,8 +52,17 @@ export interface ClaimResult {
 }
 
 interface ScanViewProps {
+  tabs: SplitzoTab[];
   onClaimTab: (payload: SplitzoQRPayload) => ClaimResult;
   onUpdateClaimedShare?: (tabId: string, participantName: string, amount: number) => void;
+  onHostDecideSettlement: (
+    hostTab: SplitzoTab,
+    request: SettleRequestPayload,
+    approved: boolean,
+    note: string,
+    targetRecipientId?: string
+  ) => HostDecisionResult;
+  onApplyHostReply: (rawCode: string) => GuestReplyOutcome;
   onBack: () => void;
   onViewTabs: () => void;
   onOpenMenu: () => void;
@@ -129,8 +151,11 @@ const DEMO_BILLS: DemoBill[] = [
 type CameraState = 'starting' | 'active' | 'error';
 
 export function ScanView({
+  tabs,
   onClaimTab,
   onUpdateClaimedShare,
+  onHostDecideSettlement,
+  onApplyHostReply,
   onBack,
   onViewTabs,
   onOpenMenu,
@@ -142,6 +167,8 @@ export function ScanView({
   const [pastedCode, setPastedCode] = useState('');
   const [pasteError, setPasteError] = useState<string | null>(null);
   const [claimResult, setClaimResult] = useState<ClaimResult | null>(null);
+  const [pendingRequest, setPendingRequest] = useState<SettleRequestPayload | null>(null);
+  const [replyOutcome, setReplyOutcome] = useState<GuestReplyOutcome | null>(null);
   const [copiedRaast, setCopiedRaast] = useState(false);
 
   const scannerRef = useRef<Html5Qrcode | null>(null);
@@ -169,6 +196,41 @@ export function ScanView({
   const handleDecodedPayload = useCallback(
     async (rawText: string) => {
       if (isLockedRef.current) return;
+
+      // 1. Friend settlement request scanned by host
+      const settleReq = parseSettleRequest(rawText);
+      if (settleReq) {
+        isLockedRef.current = true;
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate([80, 40, 80]);
+        }
+        await stopScanner();
+        if (!isMountedRef.current) return;
+        setShowFallback(false);
+        setPastedCode('');
+        setPasteError(null);
+        setPendingRequest(settleReq);
+        return;
+      }
+
+      // 2. Host approve/decline reply or settle-all broadcast scanned by friend
+      const settleRes = parseSettleResponse(rawText);
+      const settleAll = parseSettleAll(rawText);
+      if (settleRes || settleAll) {
+        isLockedRef.current = true;
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate([80, 40, 80]);
+        }
+        await stopScanner();
+        if (!isMountedRef.current) return;
+        setShowFallback(false);
+        setPastedCode('');
+        setPasteError(null);
+        setReplyOutcome(onApplyHostReply(rawText));
+        return;
+      }
+
+      // 3. Standard Splitzo bill QR
       const parsed = parseQRPayload(rawText);
       if (!parsed) {
         setScanNotice('Not a Splitzo QR.');
@@ -192,7 +254,7 @@ export function ScanView({
       setPasteError(null);
       setClaimResult(result);
     },
-    [onClaimTab, stopScanner]
+    [onApplyHostReply, onClaimTab, stopScanner]
   );
 
   const startScanner = useCallback(async () => {
@@ -287,9 +349,19 @@ export function ScanView({
   };
 
   const handleClaimPasted = () => {
-    const parsed = parseQRPayload(pastedCode);
+    const trimmed = pastedCode.trim();
+    if (
+      parseSettleRequest(trimmed) ||
+      parseSettleResponse(trimmed) ||
+      parseSettleAll(trimmed)
+    ) {
+      setPasteError(null);
+      void handleDecodedPayload(trimmed);
+      return;
+    }
+    const parsed = parseQRPayload(trimmed);
     if (!parsed) {
-      setPasteError('Invalid code. Paste a Splitzo JSON payload.');
+      setPasteError('Invalid code. Paste a bill, settle request, reply, or settle-all code.');
       return;
     }
     setPasteError(null);
@@ -298,6 +370,8 @@ export function ScanView({
 
   const handleScanAnother = () => {
     setClaimResult(null);
+    setPendingRequest(null);
+    setReplyOutcome(null);
     setCopiedRaast(false);
     isLockedRef.current = false;
     void startScanner();
@@ -330,7 +404,7 @@ export function ScanView({
               Scan to claim
             </h1>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 sm:text-sm">
-              Point at their QR. Claim your cut offline.
+              Scan a bill QR, settle request, reply, or settle-all code offline.
             </p>
           </div>
         </div>
@@ -365,7 +439,7 @@ export function ScanView({
               </div>
             )}
 
-            {cameraState === 'starting' && !claimResult && (
+            {cameraState === 'starting' && !claimResult && !pendingRequest && !replyOutcome && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white p-6 text-center dark:bg-[#111113]">
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-zinc-200 bg-violet-500/12 text-violet-600 dark:border-white/10 dark:bg-violet-500/15 dark:text-violet-300">
                   <Camera className="h-6 w-6" />
@@ -376,7 +450,7 @@ export function ScanView({
               </div>
             )}
 
-            {cameraState === 'error' && !claimResult && (
+            {cameraState === 'error' && !claimResult && !pendingRequest && !replyOutcome && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white p-6 text-center dark:bg-[#111113]">
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-zinc-200 bg-zinc-100 text-zinc-600 dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-300">
                   <CameraOff className="h-6 w-6" />
@@ -770,6 +844,31 @@ export function ScanView({
             </div>
           </div>
         </div>
+      )}
+
+      {pendingRequest && (
+        <HostDecisionModal
+          request={pendingRequest}
+          hostTab={
+            tabs.find(
+              (t) => t.role === 'host' && getBaseTabId(t) === pendingRequest.id
+            ) ?? null
+          }
+          onDecide={onHostDecideSettlement}
+          onClose={() => {
+            setPendingRequest(null);
+            isLockedRef.current = false;
+            void startScanner();
+          }}
+        />
+      )}
+
+      {replyOutcome && (
+        <GuestResponseResultModal
+          outcome={replyOutcome}
+          onDone={onViewTabs}
+          onScanAnother={handleScanAnother}
+        />
       )}
     </div>
   );

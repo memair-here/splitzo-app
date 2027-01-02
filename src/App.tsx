@@ -2,10 +2,24 @@ import {Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState} from 
 import {BottomNav} from './components/BottomNav';
 import {HomeView} from './components/HomeView';
 import type {ClaimResult} from './components/ScanView';
+import type {
+  GuestReplyOutcome,
+  HostDecisionResult,
+} from './components/SettleHandshakeModal';
 import {useExchangeRates} from './hooks/useExchangeRates';
 import {useOnlineStatus} from './hooks/useOnlineStatus';
 import {resolveTabCategory} from './lib/categories';
-import {type CurrencyCode, DEFAULT_CURRENCY} from './lib/currencies';
+import {type CurrencyCode, DEFAULT_CURRENCY, formatCurrency} from './lib/currencies';
+import {
+  type SettleRequestPayload,
+  buildSettleResponseMessage,
+  generateRequestNonce,
+  getBaseTabId,
+  parseSettleAll,
+  parseSettleResponse,
+  serializeSettleResponse,
+  verifyHostProof,
+} from './lib/settlement';
 import {
   type AppTheme,
   clearAllSplitzoData,
@@ -23,6 +37,8 @@ import {
   type HostProfile,
   type SplitzoQRPayload,
   type SplitzoTab,
+  deriveHostTabStatus,
+  getTabRecipients,
   pickRandomClaimBadge,
 } from './types/tab';
 
@@ -68,7 +84,10 @@ export default function App() {
   }, [view]);
 
   const unsettledHostTabs = useMemo(
-    () => tabs.filter((t) => t.role === 'host' && t.status === 'pending'),
+    () =>
+      tabs.filter(
+        (t) => t.role === 'host' && (t.status === 'pending' || t.status === 'partial')
+      ),
     [tabs]
   );
 
@@ -86,7 +105,8 @@ export default function App() {
   }, [tabs, activeQRTabId, unsettledHostTabs]);
 
   const pendingCount = useMemo(
-    () => tabs.filter((t) => t.status === 'pending').length,
+    () =>
+      tabs.filter((t) => t.status === 'pending' || t.status === 'partial').length,
     [tabs]
   );
 
@@ -150,9 +170,11 @@ export default function App() {
     const claimedTab: SplitzoTab = {
       ...payload,
       id: guestId,
+      originId: payload.id,
       k: resolvedCategory,
       role: 'guest',
       status: 'pending',
+      settleState: 'none',
       claimBadge: pickRandomClaimBadge(resolvedCategory),
       ...(payload.pn ? {place: {name: payload.pn}} : {}),
     };
@@ -185,19 +207,335 @@ export default function App() {
   );
 
   const handleToggleSettled = useCallback((id: string) => {
+    const nowSec = Math.floor(Date.now() / 1000);
     setTabs((prev) => {
       const next = prev.map((tab) => {
         if (tab.id !== id) return tab;
-        const isSettling = tab.status === 'pending';
+        // Friends cannot unilaterally settle or reopen; host approval is required.
+        if (tab.role === 'guest') return tab;
+        const isSettling = tab.status !== 'settled';
+        const nextRecipients = getTabRecipients(tab).map((rec) => ({
+          ...rec,
+          status: isSettling ? ('settled' as const) : ('pending' as const),
+          settledAt: isSettling ? nowSec : undefined,
+        }));
         return {
           ...tab,
           status: isSettling ? ('settled' as const) : ('pending' as const),
-          settledAt: isSettling ? Math.floor(Date.now() / 1000) : undefined,
+          settledAt: isSettling ? nowSec : undefined,
+          recipients: nextRecipients,
         };
       });
+      tabsRef.current = next;
       saveTabs(next);
       return next;
     });
+  }, []);
+
+  const handleToggleRecipient = useCallback((tabId: string, recipientId: string) => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    setTabs((prev) => {
+      const next = prev.map((tab) => {
+        if (tab.id !== tabId || tab.role !== 'host') return tab;
+        const nextRecipients = getTabRecipients(tab).map((rec) => {
+          if (rec.id !== recipientId) return rec;
+          const willSettle = rec.status !== 'settled';
+          return {
+            ...rec,
+            status: willSettle ? ('settled' as const) : ('pending' as const),
+            settledAt: willSettle ? nowSec : undefined,
+          };
+        });
+        const nextStatus = deriveHostTabStatus(nextRecipients);
+        return {
+          ...tab,
+          recipients: nextRecipients,
+          status: nextStatus,
+          settledAt: nextStatus === 'settled' ? nowSec : undefined,
+        };
+      });
+      tabsRef.current = next;
+      saveTabs(next);
+      return next;
+    });
+  }, []);
+
+  const handleRenameRecipient = useCallback(
+    (tabId: string, recipientId: string, rawName: string) => {
+      const cleanName = rawName.slice(0, 24);
+      setTabs((prev) => {
+        const next = prev.map((tab) => {
+          if (tab.id !== tabId || tab.role !== 'host') return tab;
+          const nextRecipients = getTabRecipients(tab).map((rec) =>
+            rec.id === recipientId ? {...rec, name: cleanName} : rec
+          );
+          return {...tab, recipients: nextRecipients};
+        });
+        tabsRef.current = next;
+        saveTabs(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleEnsureSettleRequest = useCallback(
+    (tabId: string, friendName: string, forcedNonce?: string) => {
+      const cleanName = friendName.trim().slice(0, 24) || 'Friend';
+      const existing = tabsRef.current.find((t) => t.id === tabId && t.role === 'guest');
+      const nonce =
+        forcedNonce ||
+        (existing?.settleState === 'requested' && existing.settleNonce
+          ? existing.settleNonce
+          : generateRequestNonce());
+      const nowSec = Math.floor(Date.now() / 1000);
+      const next = tabsRef.current.map((tab) =>
+        tab.id === tabId && tab.role === 'guest' && tab.status === 'pending'
+          ? {
+              ...tab,
+              settleState: 'requested' as const,
+              settleNonce: nonce,
+              settleNote: undefined,
+              settleRequestedAt: nowSec,
+              ...(tab.claimedAs ? {} : {claimedAs: cleanName.slice(0, 20)}),
+            }
+          : tab
+      );
+      tabsRef.current = next;
+      saveTabs(next);
+      setTabs(next);
+      return {nonce, friendName: cleanName};
+    },
+    []
+  );
+
+  const handleHostDecideSettlement = useCallback(
+    (
+      hostTab: SplitzoTab,
+      request: SettleRequestPayload,
+      approved: boolean,
+      note: string,
+      targetRecipientId?: string
+    ): HostDecisionResult => {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const code = serializeSettleResponse({
+        act: 'sres',
+        id: getBaseTabId(hostTab),
+        ok: approved ? 1 : 0,
+        rn: request.rn,
+        h: hostTab.h,
+        ...(approved && hostTab.settleSecret ? {proof: hostTab.settleSecret} : {}),
+        ...(note ? {note} : {}),
+        ts: nowSec,
+      });
+
+      let nextTabStatus = hostTab.status;
+      let paidCount = 0;
+      let totalCount = 0;
+      let pendingNames: string[] = [];
+      let targetFriend = request.f;
+
+      if (approved) {
+        const next = tabsRef.current.map((tab) => {
+          if (tab.id !== hostTab.id) return tab;
+          const prevLog = tab.approvedSettlements ?? [];
+          const alreadyLogged = prevLog.some((entry) => entry.rn === request.rn);
+          const nextLog = alreadyLogged
+            ? prevLog
+            : [
+                ...prevLog,
+                {friend: request.f, amount: request.v, rn: request.rn, at: nowSec},
+              ];
+
+          const recs = getTabRecipients(tab).map((r) => ({...r}));
+          let matchIdx = targetRecipientId
+            ? recs.findIndex((r) => r.id === targetRecipientId)
+            : -1;
+          if (matchIdx === -1) {
+            const reqLower = request.f.trim().toLowerCase();
+            matchIdx = recs.findIndex(
+              (r) => r.status === 'pending' && r.name.trim().toLowerCase() === reqLower
+            );
+          }
+          if (matchIdx === -1) {
+            matchIdx = recs.findIndex((r) => r.status === 'pending');
+          }
+          if (matchIdx !== -1) {
+            const slot = recs[matchIdx];
+            const isGeneric = /^friend(\s+\d+)?$/i.test(slot.name.trim());
+            const updatedName = isGeneric
+              ? request.f.trim().slice(0, 24) || slot.name
+              : slot.name;
+            targetFriend = updatedName;
+            recs[matchIdx] = {
+              ...slot,
+              name: updatedName,
+              status: 'settled',
+              settledAt: nowSec,
+              rn: request.rn,
+            };
+          }
+
+          nextTabStatus = deriveHostTabStatus(recs);
+          paidCount = recs.filter((r) => r.status === 'settled').length;
+          totalCount = recs.length;
+          pendingNames = recs
+            .filter((r) => r.status !== 'settled')
+            .map((r) => r.name);
+
+          return {
+            ...tab,
+            approvedSettlements: nextLog,
+            recipients: recs,
+            status: nextTabStatus,
+            settledAt: nextTabStatus === 'settled' ? nowSec : undefined,
+          };
+        });
+        tabsRef.current = next;
+        saveTabs(next);
+        setTabs(next);
+      }
+
+      const message = buildSettleResponseMessage(
+        hostTab,
+        targetFriend,
+        approved,
+        code,
+        note || undefined
+      );
+      return {
+        status: approved ? 'approved' : 'declined',
+        code,
+        message,
+        ...(note ? {note} : {}),
+        nextTabStatus,
+        paidCount,
+        totalCount,
+        pendingNames,
+        targetFriend,
+      };
+    },
+    []
+  );
+
+  const handleApplyHostReply = useCallback((rawCode: string): GuestReplyOutcome => {
+    // 1. Check for host-initiated settle-all broadcast code first (no nonce needed).
+    const settleAll = parseSettleAll(rawCode);
+    if (settleAll) {
+      const match = tabsRef.current.find(
+        (t) => t.role === 'guest' && getBaseTabId(t) === settleAll.id
+      );
+      if (!match) {
+        return {ok: false, error: 'No matching friend bill found on this phone.'};
+      }
+      const valid = verifyHostProof(settleAll.proof, getBaseTabId(match), match.hc);
+      if (!valid) {
+        return {
+          ok: false,
+          error: 'Could not verify host signature. Only the host can settle everyone.',
+        };
+      }
+      const nowSec = Math.floor(Date.now() / 1000);
+      const next = tabsRef.current.map((t) =>
+        t.id === match.id
+          ? {
+              ...t,
+              status: 'settled' as const,
+              settledAt: nowSec,
+              settleState: 'approved' as const,
+              settleNote: settleAll.note,
+            }
+          : t
+      );
+      tabsRef.current = next;
+      saveTabs(next);
+      setTabs(next);
+      return {
+        ok: true,
+        approved: true,
+        isSettleAll: true,
+        tabTitle: match.t,
+        hostName: match.h,
+        amountLabel: formatCurrency(match.s, match.c),
+        note: settleAll.note,
+      };
+    }
+
+    // 2. Otherwise parse per-friend approve/decline reply.
+    const res = parseSettleResponse(rawCode);
+    if (!res) {
+      return {ok: false, error: 'Invalid reply code. Ask the host to share it again.'};
+    }
+
+    const match = tabsRef.current.find(
+      (t) => t.role === 'guest' && getBaseTabId(t) === res.id
+    );
+    if (!match) {
+      return {ok: false, error: 'No matching friend bill found on this phone.'};
+    }
+    if (match.settleNonce && match.settleNonce !== res.rn) {
+      return {
+        ok: false,
+        error: 'This reply belongs to a different friend or request.',
+      };
+    }
+
+    if (res.ok === 1) {
+      const valid = verifyHostProof(res.proof, getBaseTabId(match), match.hc);
+      if (!valid) {
+        return {
+          ok: false,
+          error: 'Could not verify host approval. Only the host device can approve.',
+        };
+      }
+      const nowSec = Math.floor(Date.now() / 1000);
+      const next = tabsRef.current.map((t) =>
+        t.id === match.id
+          ? {
+              ...t,
+              status: 'settled' as const,
+              settledAt: nowSec,
+              settleState: 'approved' as const,
+              settleNote: res.note,
+            }
+          : t
+      );
+      tabsRef.current = next;
+      saveTabs(next);
+      setTabs(next);
+      return {
+        ok: true,
+        approved: true,
+        tabTitle: match.t,
+        hostName: match.h,
+        amountLabel: formatCurrency(match.s, match.c),
+        note: res.note,
+      };
+    }
+
+    // Host declined: keep tab strictly pending!
+    const next = tabsRef.current.map((t) =>
+      t.id === match.id
+        ? {
+            ...t,
+            status: 'pending' as const,
+            settledAt: undefined,
+            settleState: 'declined' as const,
+            settleNote: res.note,
+          }
+        : t
+    );
+    tabsRef.current = next;
+    saveTabs(next);
+    setTabs(next);
+    return {
+      ok: true,
+      approved: false,
+      tabTitle: match.t,
+      hostName: match.h,
+      amountLabel: formatCurrency(match.s, match.c),
+      note: res.note,
+    };
   }, []);
 
   const handleDeleteTab = useCallback((id: string) => {
@@ -252,12 +590,17 @@ export default function App() {
             isOnline={isOnline}
             rates={fx.rates}
             ratesSource={fx.source}
+            profileName={hostProfile.name}
             onCurrencyChange={handleCurrencyChange}
             onOpenMenu={handleOpenMenu}
             onCreateNew={handleOpenCreate}
             onOpenScan={() => setView('scan')}
             onOpenHostQR={handleOpenHostQR}
             onToggleSettled={handleToggleSettled}
+            onToggleRecipient={handleToggleRecipient}
+            onRenameRecipient={handleRenameRecipient}
+            onEnsureSettleRequest={handleEnsureSettleRequest}
+            onApplyHostReply={handleApplyHostReply}
             onDeleteTab={handleDeleteTab}
           />
         )}
@@ -292,8 +635,11 @@ export default function App() {
 
           {view === 'scan' && (
             <ScanView
+              tabs={tabs}
               onClaimTab={handleClaimTab}
               onUpdateClaimedShare={handleUpdateClaimedShare}
+              onHostDecideSettlement={handleHostDecideSettlement}
+              onApplyHostReply={handleApplyHostReply}
               onBack={() => setView('home')}
               onViewTabs={() => setView('home')}
               onOpenMenu={handleOpenMenu}

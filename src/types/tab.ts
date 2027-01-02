@@ -66,6 +66,8 @@ export interface SplitzoQRPayload {
   r?: string;
   /** Optional venue/place display name */
   pn?: string;
+  /** Optional host settlement commitment hash (public, never includes secret) */
+  hc?: string;
   /** Host display name */
   h: string;
   /** Unix timestamp (seconds) */
@@ -73,12 +75,30 @@ export interface SplitzoQRPayload {
 }
 
 export type TabRole = 'host' | 'guest';
-export type TabStatus = 'pending' | 'settled';
+export type TabStatus = 'pending' | 'partial' | 'settled';
+export type SettleState = 'none' | 'requested' | 'declined' | 'approved';
 
 export interface ClaimBadge {
   title: string;
   emoji: string;
   line: string;
+}
+
+export interface TabRecipient {
+  id: string;
+  name: string;
+  amount: number;
+  status: 'pending' | 'settled';
+  settledAt?: number;
+  /** Optional request nonce when settled via a friend's request */
+  rn?: string;
+}
+
+export interface ApprovedSettlementRecord {
+  friend: string;
+  amount: number;
+  rn: string;
+  at: number;
 }
 
 export interface SplitzoTab extends SplitzoQRPayload {
@@ -88,6 +108,22 @@ export interface SplitzoTab extends SplitzoQRPayload {
   claimBadge?: ClaimBadge;
   place?: TabPlace;
   claimedAs?: string;
+  /** Base host tab ID when this guest copy uses a suffixed local ID */
+  originId?: string;
+  /** Host-only secret used to prove approval (never serialized into bill QR) */
+  settleSecret?: string;
+  /** Guest settlement approval status */
+  settleState?: SettleState;
+  /** Guest nonce for the active settlement request */
+  settleNonce?: string;
+  /** Optional short note from host on approval or decline */
+  settleNote?: string;
+  /** Unix timestamp of latest settlement request */
+  settleRequestedAt?: number;
+  /** Host-side log of approved friends for multi-way tabs */
+  approvedSettlements?: ApprovedSettlementRecord[];
+  /** Host-side per-recipient settlement status for partial or full tracking */
+  recipients?: TabRecipient[];
 }
 
 export type GenderOption =
@@ -217,6 +253,9 @@ export function serializeQRPayload(tab: SplitzoQRPayload): string {
   if (tab.pn && tab.pn.trim().length > 0) {
     payload.pn = tab.pn.trim().slice(0, 60);
   }
+  if (tab.hc && tab.hc.trim().length > 0) {
+    payload.hc = tab.hc.trim().slice(0, 24);
+  }
   return JSON.stringify(payload);
 }
 
@@ -241,6 +280,9 @@ export function parseQRPayload(raw: string): SplitzoQRPayload | null {
     const b = typeof data.b === 'string' ? data.b.trim().slice(0, 40) : undefined;
     const r = typeof data.r === 'string' ? data.r.trim().slice(0, 64) : undefined;
     const pn = typeof data.pn === 'string' ? data.pn.trim().slice(0, 60) : undefined;
+    const hc = typeof data.hc === 'string' && /^[a-f0-9]{8,24}$/i.test(data.hc.trim())
+      ? data.hc.trim().toLowerCase()
+      : undefined;
     const c = data.c ? normalizeCurrency(data.c) : DEFAULT_CURRENCY;
     const a = typeof data.a === 'number' ? data.a : Number(data.a);
     const p = typeof data.p === 'number' ? data.p : Number(data.p);
@@ -283,6 +325,7 @@ export function parseQRPayload(raw: string): SplitzoQRPayload | null {
       ...(b ? {b} : {}),
       ...(r ? {r} : {}),
       ...(pn ? {pn} : {}),
+      ...(hc ? {hc} : {}),
       h,
       ts,
     };
@@ -341,6 +384,118 @@ export function getHostOwedAmount(
     );
   }
   return Math.max(0, tab.s * (tab.p - 1));
+}
+
+/**
+ * Generates initial host-side recipient slots (everyone except the host).
+ */
+export function buildInitialRecipients(
+  tab: Pick<SplitzoQRPayload, 'p' | 's' | 'sp'>
+): TabRecipient[] {
+  if (tab.sp && tab.sp.length >= 2) {
+    const guests = tab.sp.filter((part) => !part.host);
+    if (guests.length > 0) {
+      return guests.map((part, idx) => ({
+        id: `rec_${idx + 1}`,
+        name: part.n.trim().slice(0, 24) || `Friend ${idx + 1}`,
+        amount: Math.max(0, Math.round(part.v)),
+        status: 'pending',
+      }));
+    }
+  }
+  const count = Math.max(1, Math.min(20, Math.floor(tab.p) - 1));
+  return Array.from({length: count}, (_, idx) => ({
+    id: `rec_${idx + 1}`,
+    name: count === 1 ? 'Friend' : `Friend ${idx + 1}`,
+    amount: Math.max(0, Math.round(tab.s)),
+    status: 'pending',
+  }));
+}
+
+/**
+ * Returns the host tab's recipient list, lazily migrating older tabs that lack one.
+ */
+export function getTabRecipients(tab: SplitzoTab): TabRecipient[] {
+  if (tab.recipients && tab.recipients.length > 0) {
+    return tab.recipients;
+  }
+  const base = buildInitialRecipients(tab);
+  if (tab.status === 'settled') {
+    return base.map((rec) => ({
+      ...rec,
+      status: 'settled',
+      settledAt: tab.settledAt,
+    }));
+  }
+  const approved = tab.approvedSettlements ?? [];
+  if (approved.length === 0) return base;
+
+  const updated = base.map((rec) => ({...rec}));
+  for (const entry of approved) {
+    const entryName = entry.friend.trim().toLowerCase();
+    let idx = updated.findIndex(
+      (r) => r.status === 'pending' && r.name.trim().toLowerCase() === entryName
+    );
+    if (idx === -1) {
+      idx = updated.findIndex((r) => r.status === 'pending');
+    }
+    if (idx !== -1) {
+      updated[idx] = {
+        ...updated[idx],
+        name: entry.friend.trim().slice(0, 24) || updated[idx].name,
+        status: 'settled',
+        settledAt: entry.at,
+        rn: entry.rn,
+      };
+    }
+  }
+  return updated;
+}
+
+/**
+ * Derives overall host tab status from per-recipient statuses.
+ */
+export function deriveHostTabStatus(recipients: TabRecipient[]): TabStatus {
+  if (recipients.length === 0) return 'pending';
+  const paidCount = recipients.filter((r) => r.status === 'settled').length;
+  if (paidCount === 0) return 'pending';
+  if (paidCount >= recipients.length) return 'settled';
+  return 'partial';
+}
+
+/**
+ * Computes net remaining amount still owed to the host (accounting for partial settlements).
+ */
+export function getHostRemainingAmount(tab: SplitzoTab): number {
+  if (tab.status === 'settled') return 0;
+  if (tab.role !== 'host') return tab.s;
+  const recipients = getTabRecipients(tab);
+  if (recipients.length === 0) return getHostOwedAmount(tab);
+  return Math.max(
+    0,
+    recipients.reduce((sum, r) => (r.status === 'settled' ? sum : sum + Math.max(0, r.amount)), 0)
+  );
+}
+
+export interface SettlementProgress {
+  paid: number;
+  total: number;
+  pending: number;
+  paidNames: string[];
+  pendingNames: string[];
+}
+
+export function getSettlementProgress(tab: SplitzoTab): SettlementProgress {
+  const recipients = getTabRecipients(tab);
+  const paidRecs = recipients.filter((r) => r.status === 'settled');
+  const pendingRecs = recipients.filter((r) => r.status !== 'settled');
+  return {
+    paid: paidRecs.length,
+    total: recipients.length,
+    pending: pendingRecs.length,
+    paidNames: paidRecs.map((r) => r.name),
+    pendingNames: pendingRecs.map((r) => r.name),
+  };
 }
 
 /**

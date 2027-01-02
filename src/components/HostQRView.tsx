@@ -23,6 +23,7 @@ import {
   buildReceiptText,
   formatTabDate,
   getHostOwedAmount,
+  getSettlementProgress,
   serializeQRPayload,
 } from '../types/tab';
 
@@ -136,6 +137,8 @@ export function HostQRView({
     resolveTabCategory(tab.k, tab.t, tab.place?.name ?? tab.pn)
   );
   const isSettled = tab.status === 'settled';
+  const isPartial = tab.status === 'partial';
+  const progress = getSettlementProgress(tab);
   const isUneven = Boolean(tab.sp && tab.sp.length >= 2 && tab.m && tab.m !== 'equal');
   const selectedPart =
     isUneven && selectedIdx !== null && tab.sp?.[selectedIdx] ? tab.sp[selectedIdx] : null;
@@ -194,10 +197,16 @@ export function HostQRView({
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold tracking-tight whitespace-nowrap ${
                 isSettled
                   ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/25 dark:text-emerald-300'
-                  : 'border-amber-500/25 bg-amber-500/10 text-amber-700 dark:border-amber-400/25 dark:text-amber-300'
+                  : isPartial
+                    ? 'border-sky-500/25 bg-sky-500/10 text-sky-700 dark:border-sky-400/25 dark:text-sky-300'
+                    : 'border-amber-500/25 bg-amber-500/10 text-amber-700 dark:border-amber-400/25 dark:text-amber-300'
               }`}
             >
-              {isSettled ? 'Settled' : 'Pending'}
+              {isSettled
+                ? 'Settled'
+                : isPartial
+                  ? `Partial · ${progress.paid}/${progress.total}`
+                  : 'Pending'}
             </span>
             <button
               type="button"
@@ -580,7 +589,7 @@ export function HostQRView({
                 className="flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-zinc-200 bg-white/90 px-4 py-2 text-xs font-semibold tracking-tight text-zinc-800 transition-all hover:bg-zinc-50 active:scale-95 dark:border-white/10 dark:bg-[#111113]/90 dark:text-zinc-200 dark:hover:border-white/20 dark:hover:bg-white/[0.06] whitespace-nowrap"
               >
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500 dark:text-emerald-400" />
-                <span>{isSettled ? 'Reopen' : 'Settle'}</span>
+                <span>{isSettled ? 'Reopen' : tab.p > 2 ? 'Settle all' : 'Settle'}</span>
               </button>
               <button
                 type="button"

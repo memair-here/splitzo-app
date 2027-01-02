@@ -79,7 +79,7 @@ export function loadTabs(): SplitzoTab[] {
         typeof t.h === 'string' &&
         typeof t.ts === 'number' &&
         (t.role === 'host' || t.role === 'guest') &&
-        (t.status === 'pending' || t.status === 'settled')
+        (t.status === 'pending' || t.status === 'partial' || t.status === 'settled')
       );
     })
     .map((item) => {
@@ -115,8 +115,115 @@ export function loadTabs(): SplitzoTab[] {
         typeof item.b === 'string' && item.b.trim()
           ? item.b.trim().slice(0, 40)
           : undefined;
+      const originId =
+        typeof item.originId === 'string' && item.originId.trim()
+          ? item.originId.trim().slice(0, 40)
+          : undefined;
+      const hc =
+        typeof item.hc === 'string' && /^[a-f0-9]{8,24}$/i.test(item.hc.trim())
+          ? item.hc.trim().toLowerCase()
+          : undefined;
+      const settleSecret =
+        item.role === 'host' &&
+        typeof item.settleSecret === 'string' &&
+        item.settleSecret.trim()
+          ? item.settleSecret.trim().slice(0, 32)
+          : undefined;
+      const settleState =
+        item.settleState === 'requested' ||
+        item.settleState === 'declined' ||
+        item.settleState === 'approved' ||
+        item.settleState === 'none'
+          ? item.settleState
+          : undefined;
+      const settleNonce =
+        typeof item.settleNonce === 'string' && item.settleNonce.trim()
+          ? item.settleNonce.trim().slice(0, 16)
+          : undefined;
+      const settleNote =
+        typeof item.settleNote === 'string' && item.settleNote.trim()
+          ? item.settleNote.trim().slice(0, 80)
+          : undefined;
+      const settleRequestedAt =
+        typeof item.settleRequestedAt === 'number' && Number.isFinite(item.settleRequestedAt)
+          ? Math.floor(item.settleRequestedAt)
+          : undefined;
+      const approvedSettlements = Array.isArray(item.approvedSettlements)
+        ? item.approvedSettlements
+            .filter(
+              (rec): rec is {friend: string; amount: number; rn: string; at: number} =>
+                Boolean(
+                  rec &&
+                    typeof rec === 'object' &&
+                    typeof rec.friend === 'string' &&
+                    typeof rec.amount === 'number' &&
+                    typeof rec.rn === 'string' &&
+                    typeof rec.at === 'number'
+                )
+            )
+            .slice(0, 50)
+        : undefined;
+      const recipients =
+        item.role === 'host' && Array.isArray(item.recipients)
+          ? item.recipients
+              .filter(
+                (
+                  rec
+                ): rec is {
+                  id: string;
+                  name: string;
+                  amount: number;
+                  status: 'pending' | 'settled';
+                  settledAt?: number;
+                  rn?: string;
+                } =>
+                  Boolean(
+                    rec &&
+                      typeof rec === 'object' &&
+                      typeof rec.id === 'string' &&
+                      typeof rec.name === 'string' &&
+                      typeof rec.amount === 'number' &&
+                      Number.isFinite(rec.amount) &&
+                      (rec.status === 'pending' || rec.status === 'settled')
+                  )
+              )
+              .slice(0, 20)
+              .map((rec) => ({
+                id: rec.id.trim().slice(0, 24),
+                name: rec.name.trim().slice(0, 24) || 'Friend',
+                amount: Math.max(0, Math.round(rec.amount)),
+                status: rec.status,
+                ...(typeof rec.settledAt === 'number' && Number.isFinite(rec.settledAt)
+                  ? {settledAt: Math.floor(rec.settledAt)}
+                  : {}),
+                ...(typeof rec.rn === 'string' && rec.rn.trim()
+                  ? {rn: rec.rn.trim().slice(0, 16)}
+                  : {}),
+              }))
+          : undefined;
+      const {
+        originId: _rawOriginId,
+        hc: _rawHc,
+        settleSecret: _rawSettleSecret,
+        settleState: _rawSettleState,
+        settleNonce: _rawSettleNonce,
+        settleNote: _rawSettleNote,
+        settleRequestedAt: _rawSettleRequestedAt,
+        approvedSettlements: _rawApprovedSettlements,
+        recipients: _rawRecipients,
+        ...rest
+      } = item;
+      void _rawOriginId;
+      void _rawHc;
+      void _rawSettleSecret;
+      void _rawSettleState;
+      void _rawSettleNonce;
+      void _rawSettleNote;
+      void _rawSettleRequestedAt;
+      void _rawApprovedSettlements;
+      void _rawRecipients;
       return {
-        ...item,
+        ...rest,
         c: normalizeCurrency(item.c),
         k: resolvedCategory,
         ...(bankName ? {b: bankName} : {b: undefined}),
@@ -124,6 +231,17 @@ export function loadTabs(): SplitzoTab[] {
         ...(claimedAs ? {claimedAs} : {}),
         ...(claimBadge ? {claimBadge} : {}),
         ...(place ? {place} : {}),
+        ...(originId ? {originId} : {}),
+        ...(hc ? {hc} : {}),
+        ...(settleSecret ? {settleSecret} : {}),
+        ...(settleState ? {settleState} : {}),
+        ...(settleNonce ? {settleNonce} : {}),
+        ...(settleNote ? {settleNote} : {}),
+        ...(settleRequestedAt ? {settleRequestedAt} : {}),
+        ...(approvedSettlements && approvedSettlements.length > 0
+          ? {approvedSettlements}
+          : {}),
+        ...(recipients && recipients.length > 0 ? {recipients} : {}),
       };
     })
     .sort((a, b) => b.ts - a.ts);

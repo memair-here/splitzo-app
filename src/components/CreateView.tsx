@@ -37,9 +37,14 @@ import {
   spinRouletteWeights,
 } from '../lib/splitMath';
 import {
+  computeHostCommitment,
+  generateSettleSecret,
+} from '../lib/settlement';
+import {
   type HostProfile,
   type SplitMode,
   type SplitzoTab,
+  buildInitialRecipients,
   generateTabId,
 } from '../types/tab';
 import {CurrencyPicker} from './CurrencyPicker';
@@ -446,9 +451,12 @@ export function CreateView({
       : Math.max(1, perPerson);
 
     const trimmedSpot = spotName.trim().slice(0, 60);
+    const newId = generateTabId();
+    const settleSecret = generateSettleSecret();
+    const hc = computeHostCommitment(settleSecret, newId);
 
     const newTab: SplitzoTab = {
-      id: generateTabId(),
+      id: newId,
       t: trimmedTitle.slice(0, 80),
       a: numericAmount,
       p: effectivePeople,
@@ -459,6 +467,13 @@ export function CreateView({
       ...(trimmedBank ? {b: trimmedBank} : {}),
       ...(trimmedRaast ? {r: trimmedRaast} : {}),
       ...(trimmedSpot ? {pn: trimmedSpot, place: {name: trimmedSpot}} : {}),
+      hc,
+      settleSecret,
+      recipients: buildInitialRecipients({
+        p: effectivePeople,
+        s: fallbackShare,
+        ...(isUneven && sp ? {sp} : {}),
+      }),
       h: trimmedHost.slice(0, 50),
       ts: Math.floor(Date.now() / 1000),
       role: 'host',

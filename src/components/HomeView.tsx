@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Clock,
   Copy,
   Crown,
   MapPin,
@@ -12,8 +13,10 @@ import {
   QrCode,
   RotateCcw,
   ScanLine,
+  Share2,
   ShieldCheck,
   Trash2,
+  Users,
   WifiOff,
 } from 'lucide-react';
 import {useMemo, useState} from 'react';
@@ -35,10 +38,16 @@ import {
   type SplitzoTab,
   type TabPlace,
   formatTabDate,
-  getHostOwedAmount,
+  getHostRemainingAmount,
+  getSettlementProgress,
 } from '../types/tab';
 import {SplitzoMark} from './BottomNav';
 import {PWAInstallButton} from './PWAInstallButton';
+import {
+  type GuestReplyOutcome,
+  GuestSettleRequestModal,
+  HostSettleManagerModal,
+} from './SettleHandshakeModal';
 
 interface HomeViewProps {
   tabs: SplitzoTab[];
@@ -46,12 +55,21 @@ interface HomeViewProps {
   isOnline: boolean;
   rates: Record<CurrencyCode, number>;
   ratesSource: ExchangeRatesCache['source'];
+  profileName: string;
   onCurrencyChange: (code: CurrencyCode) => void;
   onOpenMenu: () => void;
   onCreateNew: (place?: TabPlace) => void;
   onOpenScan: () => void;
   onOpenHostQR: (tab: SplitzoTab) => void;
   onToggleSettled: (id: string) => void;
+  onToggleRecipient: (tabId: string, recipientId: string) => void;
+  onRenameRecipient: (tabId: string, recipientId: string, name: string) => void;
+  onEnsureSettleRequest: (
+    tabId: string,
+    friendName: string,
+    nonce?: string
+  ) => {nonce: string; friendName: string};
+  onApplyHostReply: (rawCode: string) => GuestReplyOutcome;
   onDeleteTab: (id: string) => void;
 }
 
@@ -63,18 +81,28 @@ export function HomeView({
   isOnline,
   rates,
   ratesSource,
+  profileName,
   onCurrencyChange,
   onOpenMenu,
   onCreateNew,
   onOpenScan,
   onOpenHostQR,
   onToggleSettled,
+  onToggleRecipient,
+  onRenameRecipient,
+  onEnsureSettleRequest,
+  onApplyHostReply,
   onDeleteTab,
 }: HomeViewProps) {
   const [filter, setFilter] = useState<FilterMode>('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [settleModalTabId, setSettleModalTabId] = useState<string | null>(null);
+  const [hostManager, setHostManager] = useState<{
+    tabId: string;
+    view: 'manage' | 'broadcast';
+  } | null>(null);
 
   const summary = useMemo(() => {
     let owedToYou = 0;
@@ -85,13 +113,13 @@ export function HomeView({
     const otherCurrencySet = new Set<CurrencyCode>();
 
     for (const tab of tabs) {
-      if (tab.status !== 'pending') continue;
+      if (tab.status === 'settled') continue;
       if (tab.c !== currency) {
         otherCurrencySet.add(tab.c);
         hasConverted = true;
       }
       if (tab.role === 'host') {
-        owedToYou += convertAmount(getHostOwedAmount(tab), tab.c, currency, rates);
+        owedToYou += convertAmount(getHostRemainingAmount(tab), tab.c, currency, rates);
         hostCount += 1;
       } else {
         youOwe += convertAmount(tab.s, tab.c, currency, rates);
@@ -121,7 +149,10 @@ export function HomeView({
 
   const filteredTabs = useMemo(() => {
     if (filter === 'all') return tabs;
-    return tabs.filter((tab) => tab.status === filter);
+    if (filter === 'pending') {
+      return tabs.filter((tab) => tab.status === 'pending' || tab.status === 'partial');
+    }
+    return tabs.filter((tab) => tab.status === 'settled');
   }, [tabs, filter]);
 
   const handleCopyRaast = async (tab: SplitzoTab) => {
@@ -401,10 +432,13 @@ export function HomeView({
               {filteredTabs.map((tab) => {
                 const isHost = tab.role === 'host';
                 const isSettled = tab.status === 'settled';
+                const isPartial = tab.status === 'partial';
+                const isMultiHost = isHost && tab.p > 2;
+                const progress = isHost ? getSettlementProgress(tab) : null;
                 const isUneven = Boolean(tab.m && tab.m !== 'equal');
                 const hasBreakdown = Boolean(tab.sp && tab.sp.length >= 2);
                 const hostPart = tab.sp?.find((part) => part.host);
-                const primaryAmount = isHost ? getHostOwedAmount(tab) : tab.s;
+                const primaryAmount = isHost ? getHostRemainingAmount(tab) : tab.s;
                 const yourShare = isHost
                   ? isUneven && hostPart
                     ? hostPart.v
@@ -459,13 +493,25 @@ export function HomeView({
                               </h3>
                             )}
                             <span
-                              className={`shrink-0 text-[11px] font-semibold leading-none ${
+                              className={`shrink-0 text-[11px] font-semibold leading-none whitespace-nowrap ${
                                 isSettled
                                   ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-amber-600 dark:text-amber-400'
+                                  : isPartial && progress
+                                    ? 'text-sky-600 dark:text-sky-400'
+                                    : !isHost && tab.settleState === 'declined'
+                                      ? 'text-rose-600 dark:text-rose-400'
+                                      : 'text-amber-600 dark:text-amber-400'
                               }`}
                             >
-                              {isSettled ? 'Settled' : 'Pending'}
+                              {isSettled
+                                ? 'Settled'
+                                : isPartial && progress
+                                  ? `Partial · ${progress.paid}/${progress.total}`
+                                  : !isHost && tab.settleState === 'requested'
+                                    ? 'Awaiting host'
+                                    : !isHost && tab.settleState === 'declined'
+                                      ? 'Declined'
+                                      : 'Pending'}
                             </span>
                           </div>
                           <p className="mt-0.5 truncate text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
@@ -479,9 +525,11 @@ export function HomeView({
                           className={`font-mono text-base font-bold leading-tight tracking-tight tabular-nums sm:text-lg ${
                             isSettled
                               ? 'text-zinc-400 line-through decoration-zinc-400 dark:text-zinc-500 dark:decoration-zinc-600'
-                              : isHost
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-amber-600 dark:text-amber-400'
+                              : isPartial
+                                ? 'text-sky-600 dark:text-sky-400'
+                                : isHost
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-amber-600 dark:text-amber-400'
                           }`}
                         >
                           {formatCurrency(primaryAmount, tab.c)}
@@ -489,9 +537,11 @@ export function HomeView({
                         <p className="mt-0.5 text-[10px] font-medium leading-none text-zinc-500 dark:text-zinc-400">
                           {isSettled
                             ? 'Done'
-                            : isHost
-                              ? "You're owed"
-                              : 'You owe'}
+                            : isPartial
+                              ? 'Remaining'
+                              : isHost
+                                ? "You're owed"
+                                : 'You owe'}
                         </p>
                         {tab.c !== currency && (
                           <p className="mt-0.5 font-mono text-[10px] font-medium leading-none text-violet-600 tabular-nums dark:text-violet-300">
@@ -559,6 +609,45 @@ export function HomeView({
                       </div>
                     )}
 
+                    {/* Host partial settlement progress or guest decline notice */}
+                    {isHost && isPartial && progress && (
+                      <div className="mt-2 space-y-1">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200/90 dark:bg-white/[0.08]">
+                          <div
+                            className="h-full rounded-full bg-sky-500 transition-all duration-300"
+                            style={{
+                              width: `${Math.round((progress.paid / Math.max(1, progress.total)) * 100)}%`,
+                            }}
+                          />
+                        </div>
+                        <p className="truncate text-[11px] leading-snug text-zinc-600 dark:text-zinc-300">
+                          <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                            Paid:
+                          </span>{' '}
+                          {progress.paidNames.join(', ')}
+                          {progress.pendingNames.length > 0 && (
+                            <>
+                              {' · '}
+                              <span className="font-semibold text-amber-600 dark:text-amber-400">
+                                Pending:
+                              </span>{' '}
+                              {progress.pendingNames.join(', ')}
+                            </>
+                          )}
+                        </p>
+                      </div>
+                    )}
+                    {!isHost && !isSettled && tab.settleState === 'declined' && (
+                      <p className="mt-1.5 rounded-xl bg-rose-50 px-2.5 py-1.5 text-[11px] font-medium text-rose-700 dark:bg-rose-500/10 dark:text-rose-200">
+                        {tab.h} declined settling.{tab.settleNote ? ` ${tab.settleNote}` : ' Still Pending.'}
+                      </p>
+                    )}
+                    {isHost && !isPartial && tab.approvedSettlements && tab.approvedSettlements.length > 0 && (
+                      <p className="mt-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                        Approved: {tab.approvedSettlements.map((entry) => entry.friend).join(', ')}
+                      </p>
+                    )}
+
                     {/* Expandable per-person breakdown for uneven tabs */}
                     {hasBreakdown && isExpanded && tab.sp && (
                       <ul className="mt-2 divide-y divide-zinc-200/70 rounded-xl bg-zinc-50/90 px-2.5 py-1 dark:divide-white/[0.06] dark:bg-white/[0.03]">
@@ -622,27 +711,127 @@ export function HomeView({
                             )}
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => onToggleSettled(tab.id)}
-                          className={`inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold tracking-tight transition-all active:scale-95 whitespace-nowrap sm:min-h-[34px] sm:gap-1.5 sm:px-3 sm:text-xs ${
-                            isSettled
-                              ? 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:bg-white/[0.08]'
-                              : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:border-emerald-400/25 dark:text-emerald-300'
-                          }`}
-                        >
-                          {isSettled ? (
+                        {isHost ? (
+                          isMultiHost ? (
                             <>
-                              <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-                              <span>Reopen</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setHostManager({
+                                    tabId: tab.id,
+                                    view: isSettled ? 'manage' : 'manage',
+                                  })
+                                }
+                                className={`inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold tracking-tight transition-all active:scale-95 whitespace-nowrap sm:min-h-[34px] sm:gap-1.5 sm:px-3 sm:text-xs ${
+                                  isSettled
+                                    ? 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:bg-white/[0.08]'
+                                    : isPartial
+                                      ? 'border-sky-500/30 bg-sky-500/10 text-sky-700 hover:bg-sky-500/20 dark:border-sky-400/30 dark:text-sky-300'
+                                      : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:border-emerald-400/25 dark:text-emerald-300'
+                                }`}
+                              >
+                                {isSettled ? (
+                                  <>
+                                    <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                                    <span>Manage</span>
+                                  </>
+                                ) : isPartial ? (
+                                  <>
+                                    <Users className="h-3.5 w-3.5 shrink-0" />
+                                    <span>Manage</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                    <span>Settle</span>
+                                  </>
+                                )}
+                              </button>
+                              {isSettled && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setHostManager({tabId: tab.id, view: 'broadcast'})
+                                  }
+                                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full border border-violet-400/30 bg-violet-500/10 px-2.5 py-1 text-[11px] font-semibold tracking-tight text-violet-700 transition-all hover:bg-violet-500/20 active:scale-95 dark:text-violet-200 whitespace-nowrap sm:min-h-[34px] sm:gap-1.5 sm:px-3 sm:text-xs"
+                                >
+                                  <Share2 className="h-3.5 w-3.5 shrink-0" />
+                                  <span>Notify</span>
+                                </button>
+                              )}
                             </>
                           ) : (
                             <>
-                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                              <span>Settle</span>
+                              <button
+                                type="button"
+                                onClick={() => onToggleSettled(tab.id)}
+                                className={`inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold tracking-tight transition-all active:scale-95 whitespace-nowrap sm:min-h-[34px] sm:gap-1.5 sm:px-3 sm:text-xs ${
+                                  isSettled
+                                    ? 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:bg-white/[0.08]'
+                                    : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:border-emerald-400/25 dark:text-emerald-300'
+                                }`}
+                              >
+                                {isSettled ? (
+                                  <>
+                                    <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                                    <span>Reopen</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                    <span>Settle</span>
+                                  </>
+                                )}
+                              </button>
+                              {isSettled && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setHostManager({tabId: tab.id, view: 'broadcast'})
+                                  }
+                                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full border border-violet-400/30 bg-violet-500/10 px-2.5 py-1 text-[11px] font-semibold tracking-tight text-violet-700 transition-all hover:bg-violet-500/20 active:scale-95 dark:text-violet-200 whitespace-nowrap sm:min-h-[34px] sm:gap-1.5 sm:px-3 sm:text-xs"
+                                >
+                                  <Share2 className="h-3.5 w-3.5 shrink-0" />
+                                  <span>Notify</span>
+                                </button>
+                              )}
                             </>
-                          )}
-                        </button>
+                          )
+                        ) : isSettled ? (
+                          <span className="inline-flex min-h-[32px] shrink-0 items-center gap-1 px-1.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap sm:min-h-[34px] sm:text-xs">
+                            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                            <span>Host approved</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setSettleModalTabId(tab.id)}
+                            className={`inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold tracking-tight transition-all active:scale-95 whitespace-nowrap sm:min-h-[34px] sm:gap-1.5 sm:px-3 sm:text-xs ${
+                              tab.settleState === 'requested'
+                                ? 'border-amber-400/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300'
+                                : tab.settleState === 'declined'
+                                  ? 'border-rose-400/40 bg-rose-500/10 text-rose-700 hover:bg-rose-500/20 dark:text-rose-300'
+                                  : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:border-emerald-400/25 dark:text-emerald-300'
+                            }`}
+                          >
+                            {tab.settleState === 'requested' ? (
+                              <>
+                                <Clock className="h-3.5 w-3.5 shrink-0" />
+                                <span>View request</span>
+                              </>
+                            ) : tab.settleState === 'declined' ? (
+                              <>
+                                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                                <span>Request again</span>
+                              </>
+                            ) : (
+                              <>
+                                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                                <span>Request settle</span>
+                              </>
+                            )}
+                          </button>
+                        )}
                         {hasBreakdown && (
                           <button
                             type="button"
@@ -702,6 +891,44 @@ export function HomeView({
           )}
         </section>
       </div>
+
+      {settleModalTabId && (() => {
+        const targetTab = tabs.find((t) => t.id === settleModalTabId && t.role === 'guest');
+        if (!targetTab) return null;
+        return (
+          <GuestSettleRequestModal
+            tab={targetTab}
+            defaultFriendName={profileName}
+            onEnsureRequest={onEnsureSettleRequest}
+            onSubmitHostReply={onApplyHostReply}
+            onClose={() => setSettleModalTabId(null)}
+          />
+        );
+      })()}
+
+      {hostManager && (() => {
+        const targetTab = tabs.find((t) => t.id === hostManager.tabId && t.role === 'host');
+        if (!targetTab) return null;
+        return (
+          <HostSettleManagerModal
+            tab={targetTab}
+            initialView={hostManager.view}
+            onToggleRecipient={onToggleRecipient}
+            onRenameRecipient={onRenameRecipient}
+            onSettleAll={(id) => {
+              if (targetTab.status !== 'settled') {
+                onToggleSettled(id);
+              }
+            }}
+            onReopenAll={(id) => {
+              if (targetTab.status === 'settled') {
+                onToggleSettled(id);
+              }
+            }}
+            onClose={() => setHostManager(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

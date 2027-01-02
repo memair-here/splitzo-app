@@ -1174,7 +1174,10 @@ export function SideMenuDrawer({
                   6. Managing, Settling &amp; Updating the App
                 </h3>
                 <ul className="list-disc space-y-1 pl-4">
-                  <li>Once a friend pays you (via bank app, Raast, or cash), find the tab on Home and tap <strong>Settle</strong>. Tap <strong>Reopen</strong> anytime to undo.</li>
+                  <li><strong>Host-only approval:</strong> Friends cannot settle a shared bill alone. When a friend taps <strong>Request settle</strong>, they share a request QR or code naming themselves. The host scans or pastes it in <strong>Scan</strong>, checks if payment arrived, and taps <strong>Approve</strong> (unlocks Settled only on that friend&apos;s device) or <strong>Decline</strong> (keeps it Pending with an optional note).</li>
+                  <li><strong>Partial settlements (3+ friends):</strong> If one friend pays while another has not, the host approves only the friend who paid (or taps <strong>Manage</strong> to pick who paid and rename slots). The host bill turns <strong>Partial</strong> with a progress bar and exact remaining amount, while unpaid friends stay <strong>Pending</strong>.</li>
+                  <li><strong>Host Settle all &amp; Notify:</strong> Hosts can settle every friend at once using <strong>Settle all</strong>, then share the signed <strong>Notify</strong> code (QR or WhatsApp). Any friend who scans or pastes that code updates their copy to <strong>Settled</strong> automatically, even offline.</li>
+                  <li><strong>Offline note:</strong> Because Splitzo stores data on your phone with no cloud server, confirmations and settle-all updates travel through QR or pasted share codes rather than background internet push notifications.</li>
                   <li>To remove an old or mistaken entry, tap the trash icon on the tab card.</li>
                   <li>Switch between <strong>Light</strong> and <strong>Dark</strong> mode inside this menu anytime.</li>
                   <li>To get the newest version, scroll to <strong>App update</strong> in this menu and tap <strong>Check for updates</strong>. When a release is ready, tap <strong>Update now</strong> to reload with the latest features.</li>
