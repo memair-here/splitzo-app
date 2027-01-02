@@ -1,5 +1,5 @@
 import {Check, Compass, Copy, Download, PlusSquare, Share, X} from 'lucide-react';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {usePWAInstall} from '../hooks/usePWAInstall';
 import {copyToClipboard} from '../lib/storage';
@@ -11,24 +11,85 @@ interface PWAInstallButtonProps {
 export function PWAInstallButton({compact = false}: PWAInstallButtonProps) {
   const {isInstallable, isInstalled, isIOS, isIOSSafari, install} = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const [showAndroidBanner, setShowAndroidBanner] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
+
+  useEffect(() => {
+    if (isInstalled || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('install') !== '1') return;
+
+    if (isIOS) {
+      setShowIOSGuide(true);
+    } else if (isInstallable) {
+      setShowAndroidBanner(true);
+    }
+  }, [isInstalled, isIOS, isInstallable]);
 
   if (isInstalled) {
     return null;
   }
 
   if (isInstallable) {
+    const androidModal = showAndroidBanner
+      ? createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-4 backdrop-blur-sm sm:items-center"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setShowAndroidBanner(false)}
+          >
+            <div
+              className="animate-splitzo-spring w-full max-w-sm rounded-3xl border border-violet-400/30 bg-white p-6 text-center shadow-2xl dark:bg-[#111113]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-500/15 text-violet-600 dark:text-violet-300">
+                <Download className="h-6 w-6" />
+              </div>
+              <h3 className="mt-3 font-display text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+                Install Splitzo App
+              </h3>
+              <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                Add Splitzo to your home screen for instant offline bill splitting.
+              </p>
+              <button
+                type="button"
+                onClick={async () => {
+                  setShowAndroidBanner(false);
+                  await install();
+                }}
+                className="mt-5 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-[#8B5CF6] px-4 py-2.5 text-sm font-bold text-white transition-all hover:bg-violet-500 active:scale-95"
+              >
+                <Download className="h-4 w-4" />
+                <span>Download / Install Now</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAndroidBanner(false)}
+                className="mt-2.5 text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400"
+              >
+                Continue in browser
+              </button>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
     return (
-      <button
-        type="button"
-        onClick={() => void install()}
-        className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-full border border-violet-400/35 bg-violet-500/12 font-semibold tracking-tight text-violet-700 transition-all hover:bg-violet-500/20 active:scale-95 whitespace-nowrap shrink-0 dark:border-violet-400/30 dark:bg-violet-500/15 dark:text-violet-200 dark:hover:bg-violet-500/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400 ${
-          compact ? 'px-3 py-1 text-xs' : 'w-full px-4 py-2.5 text-sm'
-        }`}
-      >
-        <Download className="h-3.5 w-3.5 shrink-0" />
-        <span>{compact ? 'Install' : 'Install Splitzo'}</span>
-      </button>
+      <>
+        <button
+          type="button"
+          onClick={() => void install()}
+          className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-full border border-violet-400/35 bg-violet-500/12 font-semibold tracking-tight text-violet-700 transition-all hover:bg-violet-500/20 active:scale-95 whitespace-nowrap shrink-0 dark:border-violet-400/30 dark:bg-violet-500/15 dark:text-violet-200 dark:hover:bg-violet-500/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400 ${
+            compact ? 'px-3 py-1 text-xs' : 'w-full px-4 py-2.5 text-sm'
+          }`}
+        >
+          <Download className="h-3.5 w-3.5 shrink-0" />
+          <span>{compact ? 'Install' : 'Install Splitzo'}</span>
+        </button>
+        {androidModal}
+      </>
     );
   }
 
