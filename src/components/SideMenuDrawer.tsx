@@ -1076,7 +1076,7 @@ export function SideMenuDrawer({
                 <ol className="list-decimal space-y-1 pl-4">
                   <li>Tap Split it (or the Split tab).</li>
                   <li>Pick your Currency and enter the Total Amount.</li>
-                  <li>Enter a title (e.g., Dinner at Cheezious), pick a preset, or tap Nearby to choose a spot.</li>
+                  <li>Enter a title (e.g., 01 Dozen Eggs, Uber, Dinner at Cheezious) or tap Nearby. Splitzo auto-picks the <strong>Category</strong> (Grocery, Ride, Chai, Food, Trip, Bills, Shop) or tap any chip to change it. Friends see that exact category and matching badge when scanning.</li>
                   <li>Choose a <strong>Split mode</strong>:
                     <ul className="mt-1 list-disc space-y-0.5 pl-4">
                       <li><strong>Equal:</strong> Divide the bill evenly between 2 to 50 people.</li>

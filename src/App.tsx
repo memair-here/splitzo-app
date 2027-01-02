@@ -4,6 +4,7 @@ import {HomeView} from './components/HomeView';
 import type {ClaimResult} from './components/ScanView';
 import {useExchangeRates} from './hooks/useExchangeRates';
 import {useOnlineStatus} from './hooks/useOnlineStatus';
+import {resolveTabCategory} from './lib/categories';
 import {type CurrencyCode, DEFAULT_CURRENCY} from './lib/currencies';
 import {
   type AppTheme,
@@ -153,12 +154,14 @@ export default function App() {
       return {tab: existingGuest, alreadyClaimed: true};
     }
 
+    const resolvedCategory = resolveTabCategory(payload.k, payload.t, payload.pn);
     const claimedTab: SplitzoTab = {
       ...payload,
       id: guestId,
+      k: resolvedCategory,
       role: 'guest',
       status: 'pending',
-      claimBadge: pickRandomClaimBadge(),
+      claimBadge: pickRandomClaimBadge(resolvedCategory),
       ...(payload.pn ? {place: {name: payload.pn}} : {}),
     };
 

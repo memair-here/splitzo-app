@@ -16,6 +16,11 @@ import {
 } from 'lucide-react';
 import {type FormEvent, useCallback, useEffect, useMemo, useState} from 'react';
 import {
+  TAB_CATEGORIES,
+  type TabCategory,
+  detectCategory,
+} from '../lib/categories';
+import {
   type CurrencyCode,
   formatCurrency,
   getCurrency,
@@ -102,6 +107,10 @@ export function CreateView({
   const [selectedPlace, setSelectedPlace] = useState<TabPlace | null>(
     initialPlace ?? null
   );
+  const [category, setCategory] = useState<TabCategory>(() =>
+    detectCategory(initialPlace?.name ?? '')
+  );
+  const [categoryLocked, setCategoryLocked] = useState(false);
   const [amountInput, setAmountInput] = useState('');
   const [people, setPeople] = useState(4);
   const [splitMode, setSplitMode] = useState<SplitMode>('equal');
@@ -141,9 +150,16 @@ export function CreateView({
     if (initialPlace) {
       setSelectedPlace(initialPlace);
       setTitle(initialPlace.name);
+      setCategory(detectCategory(initialPlace.name, initialPlace.name));
+      setCategoryLocked(false);
       onConsumeInitialPlace?.();
     }
   }, [initialPlace, onConsumeInitialPlace]);
+
+  useEffect(() => {
+    if (categoryLocked) return;
+    setCategory(detectCategory(title, selectedPlace?.name));
+  }, [title, selectedPlace?.name, categoryLocked]);
 
   useEffect(() => {
     setHostName(hostProfile.name);
@@ -473,6 +489,7 @@ export function CreateView({
       p: effectivePeople,
       s: fallbackShare,
       c: currency,
+      k: category,
       ...(isUneven && sp ? {m: splitMode, sp} : {}),
       ...(raastId.trim() ? {r: raastId.trim().slice(0, 64)} : {}),
       ...(selectedPlace ? {pn: selectedPlace.name.slice(0, 60), place: selectedPlace} : {}),
@@ -647,6 +664,8 @@ export function CreateView({
                     type="button"
                     onClick={() => {
                       setTitle(preset);
+                      setCategoryLocked(false);
+                      setCategory(detectCategory(preset));
                       if (error) setError(null);
                     }}
                     className={`min-h-[30px] shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold tracking-tight transition-all active:scale-95 whitespace-nowrap sm:min-h-[34px] sm:px-3.5 sm:text-xs ${
@@ -658,6 +677,48 @@ export function CreateView({
                     {preset}
                   </button>
                 ))}
+              </div>
+
+              <div className="mt-3 border-t border-zinc-200/70 pt-3 dark:border-white/[0.07]">
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold tracking-tight text-zinc-500 dark:text-zinc-400">
+                    Category
+                  </span>
+                  <span className="text-[10px] font-medium text-zinc-400 dark:text-zinc-500">
+                    {categoryLocked ? 'Manual · shown on scan' : 'Auto-detected · tap to change'}
+                  </span>
+                </div>
+                <div
+                  className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+                  role="radiogroup"
+                  aria-label="Bill category"
+                >
+                  {TAB_CATEGORIES.map((cat) => {
+                    const isSelected = category === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        onClick={() => {
+                          setCategory(cat.id);
+                          setCategoryLocked(true);
+                        }}
+                        className={`inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-all active:scale-95 sm:min-h-[30px] ${
+                          isSelected
+                            ? 'border-violet-500 bg-[#8B5CF6] text-white shadow-sm'
+                            : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-violet-400/50 hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:border-violet-400/40'
+                        }`}
+                      >
+                        <span aria-hidden="true" className="text-xs leading-none">
+                          {cat.emoji}
+                        </span>
+                        <span>{cat.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>

@@ -1,4 +1,8 @@
 import {
+  getCategoryMeta,
+  resolveTabCategory,
+} from './categories';
+import {
   type CurrencyCode,
   DEFAULT_CURRENCY,
   normalizeCurrency,
@@ -89,6 +93,11 @@ export function loadTabs(): SplitzoTab[] {
         typeof item.claimedAs === 'string' && item.claimedAs.trim()
           ? item.claimedAs.trim().slice(0, 20)
           : undefined;
+      const resolvedCategory = resolveTabCategory(
+        item.k,
+        item.t,
+        place?.name ?? item.pn
+      );
       const legacyBadgeTitles = new Set([
         'Chai Sponsor',
         'Speed Demon',
@@ -97,17 +106,15 @@ export function loadTabs(): SplitzoTab[] {
         'Dead-Zone Ninja',
         'Split Royalty',
       ]);
+      const catMeta = getCategoryMeta(resolvedCategory);
       const claimBadge =
         item.claimBadge && legacyBadgeTitles.has(item.claimBadge.title)
-          ? {
-              title: 'On The Record',
-              emoji: '✅',
-              line: 'Saved offline in your tabs.',
-            }
+          ? catMeta.badges[0]
           : item.claimBadge;
       return {
         ...item,
         c: normalizeCurrency(item.c),
+        k: resolvedCategory,
         ...(validMode && sp ? {m: validMode, sp} : {m: undefined, sp: undefined}),
         ...(claimedAs ? {claimedAs} : {}),
         ...(claimBadge ? {claimBadge} : {}),

@@ -1,4 +1,11 @@
 import {
+  type TabCategory,
+  getCategoryMeta,
+  isValidCategory,
+  pickCategoryClaimBadge,
+  resolveTabCategory,
+} from '../lib/categories';
+import {
   type CurrencyCode,
   DEFAULT_CURRENCY,
   formatCurrency,
@@ -51,6 +58,8 @@ export interface SplitzoQRPayload {
   m?: SplitMode;
   /** Optional per-person breakdown (omitted when equal) */
   sp?: SplitParticipant[];
+  /** Optional category id (e.g. "grocery", "ride", "chai", "food") */
+  k?: TabCategory;
   /** Optional host Raast ID, wallet handle, or IBAN */
   r?: string;
   /** Optional venue/place display name */
@@ -129,8 +138,8 @@ export const CLAIM_BADGES: ClaimBadge[] = [
   },
 ];
 
-export function pickRandomClaimBadge(): ClaimBadge {
-  return CLAIM_BADGES[Math.floor(Math.random() * CLAIM_BADGES.length)];
+export function pickRandomClaimBadge(category?: TabCategory): ClaimBadge {
+  return pickCategoryClaimBadge(category);
 }
 
 /**
@@ -193,6 +202,9 @@ export function serializeQRPayload(tab: SplitzoQRPayload): string {
       return clean;
     });
   }
+  if (isValidCategory(tab.k)) {
+    payload.k = tab.k;
+  }
   if (tab.r && tab.r.trim().length > 0) {
     payload.r = tab.r.trim();
   }
@@ -250,6 +262,8 @@ export function parseQRPayload(raw: string): SplitzoQRPayload | null {
           : Math.floor(rawTs)
         : nowSec;
 
+    const k = resolveTabCategory(data.k, t, pn);
+
     return {
       id,
       t,
@@ -258,6 +272,7 @@ export function parseQRPayload(raw: string): SplitzoQRPayload | null {
       s: Math.round(s),
       c,
       ...(m && sp ? {m, sp} : {}),
+      ...(k ? {k} : {}),
       ...(r ? {r} : {}),
       ...(pn ? {pn} : {}),
       h,
@@ -325,8 +340,10 @@ export function getHostOwedAmount(
  */
 export function buildReceiptText(tab: SplitzoTab): string {
   const code = normalizeCurrency(tab.c);
+  const category = getCategoryMeta(resolveTabCategory(tab.k, tab.t, tab.place?.name ?? tab.pn));
   const lines = [
-    `*${tab.t}* • Splitzo Receipt ⚡`,
+    `*${tab.t}* • Splitzo Receipt ${category.emoji}`,
+    `Category: ${category.label}`,
     `Total: *${formatCurrency(tab.a, code)}* (${code})`,
   ];
   if (tab.sp && tab.sp.length >= 2) {

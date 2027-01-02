@@ -15,6 +15,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import {useMemo, useState} from 'react';
+import {getCategoryMeta, resolveTabCategory} from '../lib/categories';
 import {
   type CurrencyCode,
   formatCurrency,
@@ -438,6 +439,19 @@ export function HomeView({
                         </div>
 
                         <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                          {(() => {
+                            const cat = getCategoryMeta(
+                              resolveTabCategory(tab.k, tab.t, tab.place?.name ?? tab.pn)
+                            );
+                            return (
+                              <>
+                                <span>
+                                  <span aria-hidden="true">{cat.emoji}</span> {cat.label}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                              </>
+                            );
+                          })()}
                           <span>
                             {isHost
                               ? 'Hosted'

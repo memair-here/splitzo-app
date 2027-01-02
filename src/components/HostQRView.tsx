@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import {QRCodeSVG} from 'qrcode.react';
 import {useEffect, useMemo, useState} from 'react';
+import {getCategoryMeta, resolveTabCategory} from '../lib/categories';
 import {type CurrencyCode, formatCurrency, getCurrency} from '../lib/currencies';
 import {convertAmount} from '../lib/exchangeRates';
 import {getSplitModeLabel} from '../lib/splitMath';
@@ -102,6 +103,9 @@ export function HostQRView({
   }
 
   const currencyMeta = getCurrency(tab.c);
+  const categoryMeta = getCategoryMeta(
+    resolveTabCategory(tab.k, tab.t, tab.place?.name ?? tab.pn)
+  );
   const isSettled = tab.status === 'settled';
   const isUneven = Boolean(tab.sp && tab.sp.length >= 2 && tab.m && tab.m !== 'equal');
   const selectedPart =
@@ -290,7 +294,7 @@ export function HostQRView({
                 {tab.t}
               </h1>
               <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                {tab.h} · {formatTabDate(tab.ts)} · {tab.c}
+                <span aria-hidden="true">{categoryMeta.emoji}</span> {categoryMeta.label} · {tab.h} · {formatTabDate(tab.ts)} · {tab.c}
                 {isUneven ? ` · ${getSplitModeLabel(tab.m)}` : ''}
               </p>
 

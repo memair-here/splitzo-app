@@ -13,6 +13,11 @@ import {
 } from 'lucide-react';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {
+  type TabCategory,
+  getCategoryMeta,
+  resolveTabCategory,
+} from '../lib/categories';
+import {
   type CurrencyCode,
   formatCurrency,
   getCurrency,
@@ -48,6 +53,7 @@ interface DemoBill {
   p: number;
   s: number;
   c: CurrencyCode;
+  k: TabCategory;
   r: string;
   h: string;
   m?: SplitMode;
@@ -61,8 +67,29 @@ const DEMO_BILLS: DemoBill[] = [
     p: 4,
     s: 1450,
     c: 'PKR',
+    k: 'food',
     r: '0300-4821930',
     h: 'Hamza',
+  },
+  {
+    t: '01 Dozen Eggs & Milk',
+    a: 620,
+    p: 2,
+    s: 310,
+    c: 'PKR',
+    k: 'grocery',
+    r: '0300-4821930',
+    h: 'Umair',
+  },
+  {
+    t: 'Uber to Airport',
+    a: 48,
+    p: 3,
+    s: 16,
+    c: 'USD',
+    k: 'ride',
+    r: '@alex.pay',
+    h: 'Alex',
   },
   {
     t: 'Coffee Run',
@@ -70,17 +97,9 @@ const DEMO_BILLS: DemoBill[] = [
     p: 3,
     s: 8,
     c: 'USD',
+    k: 'chai',
     r: '@alex.pay',
     h: 'Alex',
-  },
-  {
-    t: 'Late Night Shawarma',
-    a: 180,
-    p: 4,
-    s: 45,
-    c: 'AED',
-    r: 'AE070331234567890123456',
-    h: 'Omar',
   },
   {
     t: 'Team Biryani',
@@ -88,6 +107,7 @@ const DEMO_BILLS: DemoBill[] = [
     p: 3,
     s: 1500,
     c: 'PKR',
+    k: 'food',
     r: '0321-5550199',
     h: 'Zain',
     m: 'shares',
@@ -96,15 +116,6 @@ const DEMO_BILLS: DemoBill[] = [
       {n: 'Ali', v: 1800, w: 2},
       {n: 'Sara', v: 900, w: 1},
     ],
-  },
-  {
-    t: 'Sunday Brunch',
-    a: 96,
-    p: 4,
-    s: 24,
-    c: 'GBP',
-    r: '@maya.uk',
-    h: 'Maya',
   },
 ];
 
@@ -257,6 +268,7 @@ export function ScanView({
       p: bill.p,
       s: bill.s,
       c: bill.c,
+      k: bill.k,
       r: bill.r,
       h: bill.h,
       ts: Math.floor(Date.now() / 1000),
@@ -590,7 +602,20 @@ export function ScanView({
                 {formatCurrency(claimResult.tab.s, claimResult.tab.c)}
               </p>
               <p className="mt-1.5 text-xs text-zinc-500">
-                {claimResult.tab.t} · {claimResult.tab.p}x · {claimResult.tab.c}
+                {(() => {
+                  const cat = getCategoryMeta(
+                    resolveTabCategory(
+                      claimResult.tab.k,
+                      claimResult.tab.t,
+                      claimResult.tab.place?.name ?? claimResult.tab.pn
+                    )
+                  );
+                  return (
+                    <>
+                      <span aria-hidden="true">{cat.emoji}</span> {cat.label} · {claimResult.tab.t} · {claimResult.tab.p}x · {claimResult.tab.c}
+                    </>
+                  );
+                })()}
               </p>
             </div>
 
