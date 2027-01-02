@@ -457,13 +457,7 @@ export function CreateView({
         )
       : Math.max(1, perPerson);
 
-    const cleanedApproval = filterCodeByMode(approvalCode, approvalMode);
-    if (cleanedApproval.length > 4) {
-      setShowApprovalCode(true);
-      setError('Approval code can be max 4 characters.');
-      return;
-    }
-
+    const cleanedApproval = approvalCode.trim().toUpperCase().slice(0, 4);
     const trimmedSpot = spotName.trim().slice(0, 60);
     const newId = generateTabId();
     const settleSecret =
