@@ -41,7 +41,6 @@ import {
 import {
   type ApprovalCodeMode,
   computeHostCommitment,
-  filterCodeByMode,
   formatApprovalCodeDisplay,
   generateApprovalCode,
 } from '../lib/settlement';
@@ -1266,29 +1265,13 @@ export function CreateView({
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <input
-                    id="approval-code"
-                    type="text"
-                    inputMode={approvalMode === 'numeric' ? 'numeric' : 'text'}
-                    autoCapitalize="characters"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    value={approvalCode}
-                    onChange={(e) => {
-                      setApprovalCode(filterCodeByMode(e.target.value, approvalMode));
-                      if (error) setError(null);
-                    }}
-                    placeholder={
-                      approvalMode === 'numeric'
-                        ? 'e.g. 4829'
-                        : approvalMode === 'alpha'
-                          ? 'e.g. CHAI'
-                          : 'e.g. OK74'
-                    }
-                    maxLength={4}
-                    aria-label="Custom approval code"
-                    className="min-h-[46px] min-w-0 flex-1 rounded-2xl border border-zinc-200 bg-zinc-50 px-4 font-mono text-base font-bold tracking-[0.18em] text-zinc-950 placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-zinc-400 focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#09090B]/80 dark:text-zinc-50 dark:placeholder:text-zinc-600"
-                  />
+                  <div
+                    role="status"
+                    aria-label="Approval code"
+                    className="flex min-h-[46px] min-w-0 flex-1 select-all items-center justify-center rounded-2xl border border-zinc-200 bg-zinc-50 px-4 font-mono text-lg font-bold tracking-[0.22em] text-zinc-950 dark:border-white/10 dark:bg-[#09090B]/80 dark:text-zinc-50"
+                  >
+                    {formatApprovalCodeDisplay(approvalCode)}
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
@@ -1296,7 +1279,7 @@ export function CreateView({
                       if (error) setError(null);
                     }}
                     aria-label="Generate random approval code"
-                    title="Generate new code"
+                    title="Generate new random code"
                     className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-2xl border border-zinc-200 bg-zinc-50 text-zinc-600 transition-all hover:border-violet-400/50 hover:text-violet-600 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:text-violet-300"
                   >
                     <RefreshCw className="h-4 w-4" />
@@ -1304,7 +1287,7 @@ export function CreateView({
                 </div>
 
                 <p className="text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
-                  Max 4 chars (numbers, letters, or both). You can set a unique code for each friend when settling.
+                  Tap refresh to generate a random code. This code is locked once the bill is created.
                 </p>
               </div>
             )}

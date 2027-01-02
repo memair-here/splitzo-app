@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Copy,
   QrCode,
-  RefreshCw,
   RotateCcw,
   Share2,
   ShieldCheck,
@@ -17,15 +16,12 @@ import {QRCodeSVG} from 'qrcode.react';
 import {useEffect, useMemo, useState} from 'react';
 import {formatCurrency} from '../lib/currencies';
 import {
-  type ApprovalCodeMode,
   type SettleRequestPayload,
   buildSettleAllMessage,
   buildSettleRequestMessage,
   buildSettleResponseMessage,
-  filterCodeByMode,
   formatApprovalCodeDisplay,
   generateRequestNonce,
-  generateUniqueApprovalCode,
   getBaseTabId,
   normalizeApprovalCode,
   serializeSettleAll,
@@ -38,7 +34,6 @@ import {
   type TabStatus,
   getSettlementProgress,
   getTabRecipients,
-  getUsedApprovalCodes,
 } from '../types/tab';
 
 export interface HostDecisionResult {
@@ -397,33 +392,14 @@ export function HostDecisionModal({
   }, [recipients, request.f]);
 
   const [selectedRecipientId, setSelectedRecipientId] = useState(defaultRecipientId);
-  const [codeMode, setCodeMode] = useState<ApprovalCodeMode>('numeric');
-  const [customCode, setCustomCode] = useState(() =>
-    hostTab
-      ? generateUniqueApprovalCode(
-          'numeric',
-          getUsedApprovalCodes(hostTab, defaultRecipientId || undefined)
-        )
-      : ''
-  );
   const [note, setNote] = useState('');
   const [result, setResult] = useState<HostDecisionResult | null>(null);
   const [copied, setCopied] = useState(false);
   const [showQR, setShowQR] = useState(false);
 
-  const usedCodes = useMemo(
-    () =>
-      hostTab
-        ? getUsedApprovalCodes(hostTab, selectedRecipientId || undefined)
-        : [],
-    [hostTab, selectedRecipientId]
-  );
-  const normalizedCustomCode = normalizeApprovalCode(customCode).slice(0, 4);
-  const isDuplicateCode = Boolean(
-    normalizedCustomCode && usedCodes.includes(normalizedCustomCode)
-  );
-  const isEmptyCode = normalizedCustomCode.length === 0;
-  const isCodeInvalid = isDuplicateCode || isEmptyCode;
+  const fixedApprovalCode = hostTab?.settleSecret
+    ? normalizeApprovalCode(hostTab.settleSecret).slice(0, 4)
+    : undefined;
 
   if (!hostTab) {
     return (
@@ -459,7 +435,6 @@ export function HostDecisionModal({
   }
 
   const handleDecision = (approved: boolean) => {
-    if (approved && isCodeInvalid) return;
     const cleanNote = note.trim().slice(0, 80);
     const decided = onDecide(
       hostTab,
@@ -467,7 +442,7 @@ export function HostDecisionModal({
       approved,
       cleanNote,
       approved && selectedRecipientId ? selectedRecipientId : undefined,
-      approved ? normalizedCustomCode : undefined
+      approved ? fixedApprovalCode : undefined
     );
     setResult(decided);
   };
@@ -585,83 +560,17 @@ export function HostDecisionModal({
               </div>
             )}
 
-            {/* Editable unique approval code picker (max 4 chars) */}
-            <div className="mt-3 rounded-2xl border border-emerald-500/25 bg-emerald-50/60 p-3 text-left dark:border-emerald-400/20 dark:bg-emerald-500/[0.06]">
-              <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor="host-decision-custom-code"
-                  className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200"
-                >
-                  Unique code for {request.f} (max 4)
-                </label>
-                <div className="flex shrink-0 items-center gap-1">
-                  {(
-                    [
-                      {id: 'numeric', label: '123'},
-                      {id: 'alpha', label: 'ABC'},
-                      {id: 'both', label: 'A1B'},
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        setCodeMode(opt.id);
-                        setCustomCode(generateUniqueApprovalCode(opt.id, usedCodes));
-                      }}
-                      className={`min-h-[24px] rounded-full px-2 text-[10px] font-bold transition-all active:scale-95 ${
-                        codeMode === opt.id
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-white text-zinc-600 hover:text-zinc-950 dark:bg-white/10 dark:text-zinc-300'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
+            {/* Read-only locked approval code */}
+            {fixedApprovalCode && (
+              <div className="mt-3 rounded-2xl border border-emerald-500/25 bg-emerald-50/60 p-3 text-center dark:border-emerald-400/20 dark:bg-emerald-500/[0.06]">
+                <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200">
+                  Approval code
+                </p>
+                <p className="mt-1 font-mono text-xl font-bold tracking-[0.22em] text-zinc-950 dark:text-zinc-50">
+                  {formatApprovalCodeDisplay(fixedApprovalCode)}
+                </p>
               </div>
-              <div className="mt-2 flex items-center gap-1.5">
-                <input
-                  id="host-decision-custom-code"
-                  type="text"
-                  inputMode={codeMode === 'numeric' ? 'numeric' : 'text'}
-                  autoCapitalize="characters"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  maxLength={4}
-                  value={customCode}
-                  onChange={(e) => setCustomCode(filterCodeByMode(e.target.value, codeMode))}
-                  placeholder={codeMode === 'numeric' ? '4829' : codeMode === 'alpha' ? 'CHAI' : 'OK74'}
-                  className={`min-h-[42px] min-w-0 flex-1 rounded-xl border bg-white px-3 font-mono text-lg font-bold tracking-[0.22em] text-zinc-950 focus:outline-none dark:bg-[#09090B] dark:text-zinc-50 ${
-                    isDuplicateCode
-                      ? 'border-rose-400 focus:border-rose-500'
-                      : 'border-zinc-200 focus:border-emerald-500 dark:border-white/10'
-                  }`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setCustomCode(generateUniqueApprovalCode(codeMode, usedCodes))}
-                  aria-label="Generate unique approval code"
-                  title="Generate fresh unique code"
-                  className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 hover:border-emerald-400 hover:text-emerald-600 active:scale-95 dark:border-white/10 dark:bg-[#09090B] dark:text-zinc-300"
-                >
-                  <RefreshCw className="h-4 w-4" />
-                </button>
-              </div>
-              {isDuplicateCode ? (
-                <p className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-300">
-                  Already used for another friend. Pick a unique code.
-                </p>
-              ) : isEmptyCode ? (
-                <p className="mt-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                  Enter 1 to 4 characters before approving.
-                </p>
-              ) : usedCodes.length > 0 ? (
-                <p className="mt-1 truncate text-[10px] text-zinc-500 dark:text-zinc-400">
-                  Used on this bill: <span className="font-mono">{usedCodes.join(', ')}</span>
-                </p>
-              ) : null}
-            </div>
+            )}
 
             <div className="mt-3 text-left">
               <label
@@ -692,9 +601,8 @@ export function HostDecisionModal({
               </button>
               <button
                 type="button"
-                disabled={isCodeInvalid}
                 onClick={() => handleDecision(true)}
-                className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white transition-all hover:bg-emerald-500 active:scale-95 disabled:opacity-45 disabled:pointer-events-none"
+                className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white transition-all hover:bg-emerald-500 active:scale-95"
               >
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 <span>Approve</span>
@@ -857,17 +765,6 @@ export function HostSettleManagerModal({
   const [view, setView] = useState<'manage' | 'broadcast'>(initialView);
   const [copied, setCopied] = useState(false);
   const [showQR, setShowQR] = useState(false);
-  const [editingRecId, setEditingRecId] = useState<string | null>(null);
-  const [recCodeMode, setRecCodeMode] = useState<ApprovalCodeMode>('numeric');
-  const [recCustomCode, setRecCustomCode] = useState('');
-
-  const allUsedCodes = useMemo(() => getUsedApprovalCodes(tab), [tab]);
-  const [broadcastMode, setBroadcastMode] = useState<ApprovalCodeMode>('numeric');
-  const [broadcastCode, setBroadcastCode] = useState(() => {
-    const starter = tab.settleSecret ? normalizeApprovalCode(tab.settleSecret).slice(0, 4) : '';
-    if (starter && !allUsedCodes.includes(starter)) return starter;
-    return generateUniqueApprovalCode('numeric', allUsedCodes);
-  });
 
   const recipients = useMemo(() => getTabRecipients(tab), [tab]);
   const progress = useMemo(() => getSettlementProgress(tab), [tab]);
@@ -875,26 +772,9 @@ export function HostSettleManagerModal({
   const isPartial = tab.status === 'partial';
   const pct = progress.total > 0 ? Math.round((progress.paid / progress.total) * 100) : 0;
 
-  const editingUsedCodes = useMemo(
-    () => (editingRecId ? getUsedApprovalCodes(tab, editingRecId) : []),
-    [tab, editingRecId]
-  );
-  const normalizedRecCode = normalizeApprovalCode(recCustomCode).slice(0, 4);
-  const isRecDuplicate = Boolean(
-    editingRecId && normalizedRecCode && editingUsedCodes.includes(normalizedRecCode)
-  );
-  const isRecEmpty = Boolean(editingRecId && normalizedRecCode.length === 0);
-
-  const normalizedBroadcastCode = normalizeApprovalCode(broadcastCode).slice(0, 4);
-  const isBroadcastDuplicate = Boolean(
-    normalizedBroadcastCode && allUsedCodes.includes(normalizedBroadcastCode)
-  );
-  const isBroadcastEmpty = normalizedBroadcastCode.length === 0;
-  const broadcastNeedsVerify = Boolean(
-    normalizedBroadcastCode &&
-      (!tab.settleSecret ||
-        normalizedBroadcastCode !== normalizeApprovalCode(tab.settleSecret))
-  );
+  const fixedCode = tab.settleSecret
+    ? normalizeApprovalCode(tab.settleSecret).slice(0, 4)
+    : '';
 
   const settleAllCode = useMemo(() => {
     return serializeSettleAll({
@@ -906,24 +786,15 @@ export function HostSettleManagerModal({
     });
   }, [tab.id, tab.originId, tab.h, tab.settleSecret]);
 
-  const shortCode = normalizedBroadcastCode || undefined;
+  const shortCode = fixedCode || undefined;
 
   const settleAllMessage = useMemo(
-    () =>
-      buildSettleAllMessage(
-        tab,
-        settleAllCode,
-        shortCode,
-        broadcastNeedsVerify
-      ),
-    [tab, settleAllCode, shortCode, broadcastNeedsVerify]
+    () => buildSettleAllMessage(tab, settleAllCode, shortCode, false),
+    [tab, settleAllCode, shortCode]
   );
 
   const handleCopy = async () => {
-    if (isBroadcastDuplicate || isBroadcastEmpty) return;
-    const textToCopy = broadcastNeedsVerify
-      ? settleAllCode
-      : shortCode || settleAllCode;
+    const textToCopy = shortCode || settleAllCode;
     const ok = await copyToClipboard(textToCopy);
     if (ok) {
       setCopied(true);
@@ -932,7 +803,6 @@ export function HostSettleManagerModal({
   };
 
   const handleShare = async () => {
-    if (isBroadcastDuplicate || isBroadcastEmpty) return;
     const ok = await copyToClipboard(settleAllMessage);
     if (ok) {
       setCopied(true);
@@ -1026,7 +896,6 @@ export function HostSettleManagerModal({
             <ul className="mt-2 divide-y divide-zinc-200/80 rounded-2xl border border-zinc-200/80 bg-zinc-50/70 px-3 dark:divide-white/[0.07] dark:border-white/[0.08] dark:bg-white/[0.02]">
               {recipients.map((rec) => {
                 const paid = rec.status === 'settled';
-                const isEditing = editingRecId === rec.id;
                 return (
                   <li key={rec.id} className="py-2.5">
                     <div className="flex items-center justify-between gap-2">
@@ -1055,26 +924,14 @@ export function HostSettleManagerModal({
                         onClick={() => {
                           if (paid) {
                             onToggleRecipient(tab.id, rec.id);
-                            if (isEditing) setEditingRecId(null);
-                          } else if (isEditing) {
-                            setEditingRecId(null);
                           } else {
-                            setEditingRecId(rec.id);
-                            setRecCodeMode('numeric');
-                            setRecCustomCode(
-                              generateUniqueApprovalCode(
-                                'numeric',
-                                getUsedApprovalCodes(tab, rec.id)
-                              )
-                            );
+                            onToggleRecipient(tab.id, rec.id, shortCode);
                           }
                         }}
                         className={`inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold transition-all active:scale-95 whitespace-nowrap ${
                           paid
                             ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
-                            : isEditing
-                              ? 'border-violet-400 bg-violet-50 text-violet-700 dark:border-violet-400/40 dark:bg-violet-500/15 dark:text-violet-200'
-                              : 'border-zinc-200 bg-white text-zinc-700 hover:border-emerald-400/50 hover:text-emerald-700 dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-200 dark:hover:text-emerald-300'
+                            : 'border-zinc-200 bg-white text-zinc-700 hover:border-emerald-400/50 hover:text-emerald-700 dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-200 dark:hover:text-emerald-300'
                         }`}
                       >
                         {paid ? (
@@ -1082,100 +939,11 @@ export function HostSettleManagerModal({
                             <Check className="h-3.5 w-3.5 shrink-0" />
                             <span>Paid</span>
                           </>
-                        ) : isEditing ? (
-                          <span>Cancel</span>
                         ) : (
                           <span>Mark paid</span>
                         )}
                       </button>
                     </div>
-
-                    {isEditing && !paid && (
-                      <div className="mt-2 rounded-xl border border-emerald-500/25 bg-emerald-50/70 p-2.5 dark:border-emerald-400/20 dark:bg-emerald-500/[0.07]">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-semibold text-emerald-800 dark:text-emerald-200">
-                            Unique code (max 4)
-                          </span>
-                          <div className="flex items-center gap-1">
-                            {(
-                              [
-                                {id: 'numeric', label: '123'},
-                                {id: 'alpha', label: 'ABC'},
-                                {id: 'both', label: 'A1B'},
-                              ] as const
-                            ).map((opt) => (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() => {
-                                  setRecCodeMode(opt.id);
-                                  setRecCustomCode(
-                                    generateUniqueApprovalCode(opt.id, editingUsedCodes)
-                                  );
-                                }}
-                                className={`min-h-[22px] rounded-full px-1.5 text-[10px] font-bold transition-all ${
-                                  recCodeMode === opt.id
-                                    ? 'bg-emerald-600 text-white'
-                                    : 'bg-white text-zinc-600 dark:bg-white/10 dark:text-zinc-300'
-                                }`}
-                              >
-                                {opt.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                        <div className="mt-1.5 flex items-center gap-1.5">
-                          <input
-                            type="text"
-                            inputMode={recCodeMode === 'numeric' ? 'numeric' : 'text'}
-                            autoCapitalize="characters"
-                            autoCorrect="off"
-                            spellCheck={false}
-                            maxLength={4}
-                            value={recCustomCode}
-                            onChange={(e) =>
-                              setRecCustomCode(filterCodeByMode(e.target.value, recCodeMode))
-                            }
-                            placeholder={recCodeMode === 'numeric' ? '4829' : recCodeMode === 'alpha' ? 'CHAI' : 'OK74'}
-                            aria-label={`Unique approval code for ${rec.name}`}
-                            className={`min-h-[36px] min-w-0 flex-1 rounded-lg border bg-white px-2.5 font-mono text-sm font-bold tracking-[0.2em] text-zinc-950 focus:outline-none dark:bg-[#09090B] dark:text-zinc-50 ${
-                              isRecDuplicate
-                                ? 'border-rose-400'
-                                : 'border-zinc-200 focus:border-emerald-500 dark:border-white/10'
-                            }`}
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setRecCustomCode(
-                                generateUniqueApprovalCode(recCodeMode, editingUsedCodes)
-                              )
-                            }
-                            aria-label="Generate fresh unique code"
-                            className="flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 hover:text-emerald-600 active:scale-95 dark:border-white/10 dark:bg-[#09090B] dark:text-zinc-300"
-                          >
-                            <RefreshCw className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isRecDuplicate || isRecEmpty}
-                            onClick={() => {
-                              if (isRecDuplicate || isRecEmpty) return;
-                              onToggleRecipient(tab.id, rec.id, normalizedRecCode);
-                              setEditingRecId(null);
-                            }}
-                            className="inline-flex min-h-[36px] shrink-0 items-center rounded-lg bg-emerald-600 px-3 text-[11px] font-bold text-white hover:bg-emerald-500 active:scale-95 disabled:opacity-45"
-                          >
-                            Save
-                          </button>
-                        </div>
-                        {isRecDuplicate && (
-                          <p className="mt-1 text-[10px] font-medium text-rose-600 dark:text-rose-300">
-                            Already used for another friend. Pick a unique code.
-                          </p>
-                        )}
-                      </div>
-                    )}
                   </li>
                 );
               })}
@@ -1228,88 +996,18 @@ export function HostSettleManagerModal({
         ) : (
           <>
             <p className="mt-3 text-center text-xs text-zinc-500 dark:text-zinc-400">
-              Edit a unique max-4-char code below, then send it to your friends.
+              Send this approval code to your friends so they can mark their copy Settled offline.
             </p>
-            <div className="mt-3 rounded-2xl border border-violet-300/60 bg-violet-50/90 p-3.5 dark:border-violet-400/30 dark:bg-violet-500/10">
-              <div className="flex items-center justify-between gap-2">
+            {shortCode && (
+              <div className="mt-3 rounded-2xl border border-violet-300/60 bg-violet-50/90 p-3.5 text-center dark:border-violet-400/30 dark:bg-violet-500/10">
                 <span className="text-[11px] font-semibold text-violet-700 dark:text-violet-300">
-                  Approval code (max 4)
+                  Approval code
                 </span>
-                <div className="flex items-center gap-1">
-                  {(
-                    [
-                      {id: 'numeric', label: '123'},
-                      {id: 'alpha', label: 'ABC'},
-                      {id: 'both', label: 'A1B'},
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        setBroadcastMode(opt.id);
-                        setBroadcastCode(
-                          generateUniqueApprovalCode(opt.id, allUsedCodes)
-                        );
-                      }}
-                      className={`min-h-[24px] rounded-full px-2 text-[10px] font-bold transition-all ${
-                        broadcastMode === opt.id
-                          ? 'bg-[#8B5CF6] text-white'
-                          : 'bg-white text-zinc-600 dark:bg-white/10 dark:text-zinc-300'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
+                <div className="mt-2 flex min-h-[46px] select-all items-center justify-center rounded-xl border border-violet-200 bg-white px-3 font-mono text-2xl font-bold tracking-[0.22em] text-zinc-950 dark:border-white/10 dark:bg-[#09090B] dark:text-zinc-50">
+                  {formatApprovalCodeDisplay(shortCode)}
                 </div>
               </div>
-              <div className="mt-2 flex items-center gap-1.5">
-                <input
-                  type="text"
-                  inputMode={broadcastMode === 'numeric' ? 'numeric' : 'text'}
-                  autoCapitalize="characters"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  maxLength={4}
-                  value={broadcastCode}
-                  onChange={(e) =>
-                    setBroadcastCode(filterCodeByMode(e.target.value, broadcastMode))
-                  }
-                  placeholder={broadcastMode === 'numeric' ? '4829' : broadcastMode === 'alpha' ? 'CHAI' : 'OK74'}
-                  aria-label="Edit settle all approval code"
-                  className={`min-h-[46px] min-w-0 flex-1 rounded-xl border bg-white px-3 text-center font-mono text-2xl font-bold tracking-[0.22em] text-zinc-950 focus:outline-none dark:bg-[#09090B] dark:text-zinc-50 ${
-                    isBroadcastDuplicate
-                      ? 'border-rose-400'
-                      : 'border-violet-200 focus:border-violet-500 dark:border-white/10'
-                  }`}
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    setBroadcastCode(
-                      generateUniqueApprovalCode(broadcastMode, allUsedCodes)
-                    )
-                  }
-                  aria-label="Generate unique settle all code"
-                  className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-xl border border-violet-200 bg-white text-violet-600 hover:bg-violet-50 active:scale-95 dark:border-white/10 dark:bg-[#09090B] dark:text-violet-300"
-                >
-                  <RefreshCw className="h-4 w-4" />
-                </button>
-              </div>
-              {isBroadcastDuplicate ? (
-                <p className="mt-1.5 text-center text-[11px] font-medium text-rose-600 dark:text-rose-300">
-                  Already used for a friend on this bill. Pick a unique code.
-                </p>
-              ) : isBroadcastEmpty ? (
-                <p className="mt-1.5 text-center text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                  Enter 1 to 4 characters before sharing.
-                </p>
-              ) : broadcastNeedsVerify ? (
-                <p className="mt-1.5 text-center text-[10px] text-zinc-600 dark:text-zinc-400">
-                  Tap Send to group so friends&apos; offline phones verify this custom code.
-                </p>
-              ) : null}
-            </div>
+            )}
             {(!shortCode || showQR) && (
               <div className="mt-3 flex flex-col items-center rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-zinc-200/80 dark:ring-transparent">
                 <QRCodeSVG
@@ -1338,18 +1036,16 @@ export function HostSettleManagerModal({
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button
                 type="button"
-                disabled={isBroadcastDuplicate || isBroadcastEmpty}
                 onClick={() => void handleShare()}
-                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full bg-[#8B5CF6] px-3 py-2 text-xs font-semibold text-white transition-all hover:bg-violet-500 active:scale-95 disabled:opacity-45"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full bg-[#8B5CF6] px-3 py-2 text-xs font-semibold text-white transition-all hover:bg-violet-500 active:scale-95"
               >
                 <Share2 className="h-3.5 w-3.5 shrink-0" />
                 <span>Send to group</span>
               </button>
               <button
                 type="button"
-                disabled={isBroadcastDuplicate || isBroadcastEmpty}
                 onClick={() => void handleCopy()}
-                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-800 transition-all hover:bg-zinc-100 active:scale-95 disabled:opacity-45 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-800 transition-all hover:bg-zinc-100 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200"
               >
                 {copied ? (
                   <>

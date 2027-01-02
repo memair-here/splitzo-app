@@ -1174,9 +1174,9 @@ export function SideMenuDrawer({
                   6. Managing, Settling &amp; Updating the App
                 </h3>
                 <ul className="list-disc space-y-1 pl-4">
-                  <li><strong>Unique 4-char approval codes:</strong> The host can edit and pick a custom approval code (<strong>max 4 chars</strong>: numbers, letters, or both) right before approving or marking a friend paid. Each friend must get their own unique code on the same bill; duplicates are blocked automatically.</li>
-                  <li><strong>Partial payments (3+ friends):</strong> On group bills, tap <strong>Manage</strong> to mark only the friend who paid with their unique code. Your bill shows <strong>Partial</strong> while unpaid friends stay <strong>Pending</strong>.</li>
-                  <li><strong>Settle all:</strong> Tap <strong>Settle all</strong> to clear everyone at once and edit/share the short code (or QR) so friends update their copies in one tap.</li>
+                  <li><strong>Approval codes:</strong> A random approval code (numbers, letters, or both) is generated when creating a bill and locked once created. Share it when settling so friends can mark their copy Settled offline.</li>
+                  <li><strong>Partial payments (3+ friends):</strong> On group bills, tap <strong>Manage</strong> to mark only the friend who paid. Your bill shows <strong>Partial</strong> while unpaid friends stay <strong>Pending</strong>.</li>
+                  <li><strong>Settle all:</strong> Tap <strong>Settle all</strong> to clear everyone at once and share the approval code (or QR) so friends update their copies in one tap.</li>
                   <li><strong>Offline first:</strong> Everything stays on your phone with no cloud server. If the host sets a brand-new code after sharing the bill QR, the friend pastes the WhatsApp reply message (or scans the reply QR) so their phone verifies it offline.</li>
                   <li>To delete a tab, tap the trash icon. Switch <strong>Light</strong> / <strong>Dark</strong> mode or check <strong>App update</strong> inside this menu anytime.</li>
                 </ul>
