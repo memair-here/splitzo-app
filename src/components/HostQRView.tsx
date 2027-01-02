@@ -570,66 +570,83 @@ export function HostQRView({
                 </div>
               )}
 
-              {tab.role === 'host' && tab.settleSecret && (
-                <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-2.5 dark:border-white/[0.08] dark:bg-[#09090B]/70">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <KeyRound className="h-3.5 w-3.5 shrink-0 text-violet-500 dark:text-violet-400" />
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
-                        Approval code (private)
-                      </p>
-                      <p className="truncate font-mono text-sm font-bold tracking-[0.18em] text-zinc-950 dark:text-zinc-50">
-                        {revealApproval
-                          ? formatApprovalCodeDisplay(tab.settleSecret)
-                          : '••••••'}
-                      </p>
+              {tab.role === 'host' && tab.settleSecret && (() => {
+                const usedByFriends = (tab.recipients ?? []).filter(
+                  (rec) => rec.status === 'settled' && rec.code
+                );
+                return (
+                  <div className="mt-3 space-y-2 rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-2.5 dark:border-white/[0.08] dark:bg-[#09090B]/70">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <KeyRound className="h-3.5 w-3.5 shrink-0 text-violet-500 dark:text-violet-400" />
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
+                            Starter bill code (private, max 4)
+                          </p>
+                          <p className="truncate font-mono text-sm font-bold tracking-[0.18em] text-zinc-950 dark:text-zinc-50">
+                            {revealApproval
+                              ? formatApprovalCodeDisplay(tab.settleSecret)
+                              : '••••'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setRevealApproval((prev) => !prev)}
+                          aria-label={revealApproval ? 'Hide approval code' : 'Show approval code'}
+                          className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-500 transition-all hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-zinc-100"
+                        >
+                          {revealApproval ? (
+                            <EyeOff className="h-4 w-4" />
+                          ) : (
+                            <Eye className="h-4 w-4" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!tab.settleSecret) return;
+                            const ok = await copyToClipboard(
+                              normalizeApprovalCode(tab.settleSecret)
+                            );
+                            if (ok) {
+                              setCopiedApproval(true);
+                              window.setTimeout(() => setCopiedApproval(false), 1800);
+                            }
+                          }}
+                          aria-label="Copy approval code"
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-zinc-200 bg-white px-2.5 text-[11px] font-semibold text-zinc-800 hover:bg-zinc-100 active:scale-95 dark:border-white/10 dark:bg-white/[0.06] dark:text-zinc-100"
+                        >
+                          {copiedApproval ? (
+                            <>
+                              <Check className="h-3 w-3 text-emerald-500" />
+                              <span className="text-emerald-600 dark:text-emerald-300">
+                                Copied
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3 text-zinc-400" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
+                    {usedByFriends.length > 0 && (
+                      <p className="border-t border-zinc-200/70 pt-1.5 text-[10px] text-zinc-500 dark:border-white/[0.06] dark:text-zinc-400">
+                        Used codes:{' '}
+                        <span className="font-mono font-semibold text-zinc-700 dark:text-zinc-200">
+                          {usedByFriends
+                            .map((rec) => `${rec.name} (${rec.code})`)
+                            .join(', ')}
+                        </span>
+                      </p>
+                    )}
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setRevealApproval((prev) => !prev)}
-                      aria-label={revealApproval ? 'Hide approval code' : 'Show approval code'}
-                      className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-500 transition-all hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-zinc-100"
-                    >
-                      {revealApproval ? (
-                        <EyeOff className="h-4 w-4" />
-                      ) : (
-                        <Eye className="h-4 w-4" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!tab.settleSecret) return;
-                        const ok = await copyToClipboard(
-                          normalizeApprovalCode(tab.settleSecret)
-                        );
-                        if (ok) {
-                          setCopiedApproval(true);
-                          window.setTimeout(() => setCopiedApproval(false), 1800);
-                        }
-                      }}
-                      aria-label="Copy approval code"
-                      className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-zinc-200 bg-white px-2.5 text-[11px] font-semibold text-zinc-800 hover:bg-zinc-100 active:scale-95 dark:border-white/10 dark:bg-white/[0.06] dark:text-zinc-100"
-                    >
-                      {copiedApproval ? (
-                        <>
-                          <Check className="h-3 w-3 text-emerald-500" />
-                          <span className="text-emerald-600 dark:text-emerald-300">
-                            Copied
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3 w-3 text-zinc-400" />
-                          <span>Copy</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              )}
+                );
+              })()}
             </div>
 
             <button

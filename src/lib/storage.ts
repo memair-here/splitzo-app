@@ -151,7 +151,7 @@ export function loadTabs(): SplitzoTab[] {
       const approvedSettlements = Array.isArray(item.approvedSettlements)
         ? item.approvedSettlements
             .filter(
-              (rec): rec is {friend: string; amount: number; rn: string; at: number} =>
+              (rec): rec is {friend: string; amount: number; rn: string; at: number; code?: string} =>
                 Boolean(
                   rec &&
                     typeof rec === 'object' &&
@@ -162,6 +162,15 @@ export function loadTabs(): SplitzoTab[] {
                 )
             )
             .slice(0, 50)
+            .map((rec) => ({
+              friend: rec.friend,
+              amount: rec.amount,
+              rn: rec.rn,
+              at: rec.at,
+              ...(typeof rec.code === 'string' && rec.code.trim()
+                ? {code: rec.code.trim().toUpperCase().slice(0, 8)}
+                : {}),
+            }))
         : undefined;
       const recipients =
         item.role === 'host' && Array.isArray(item.recipients)
@@ -176,6 +185,7 @@ export function loadTabs(): SplitzoTab[] {
                   status: 'pending' | 'settled';
                   settledAt?: number;
                   rn?: string;
+                  code?: string;
                 } =>
                   Boolean(
                     rec &&
@@ -198,6 +208,9 @@ export function loadTabs(): SplitzoTab[] {
                   : {}),
                 ...(typeof rec.rn === 'string' && rec.rn.trim()
                   ? {rn: rec.rn.trim().slice(0, 16)}
+                  : {}),
+                ...(typeof rec.code === 'string' && rec.code.trim()
+                  ? {code: rec.code.trim().toUpperCase().slice(0, 8)}
                   : {}),
               }))
           : undefined;

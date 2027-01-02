@@ -15,7 +15,9 @@ import {
   buildSettleResponseMessage,
   extractShortApprovalCode,
   generateRequestNonce,
+  generateUniqueApprovalCode,
   getBaseTabId,
+  normalizeApprovalCode,
   parseSettleAll,
   parseSettleResponse,
   serializeSettleResponse,
@@ -40,6 +42,7 @@ import {
   type SplitzoTab,
   deriveHostTabStatus,
   getTabRecipients,
+  getUsedApprovalCodes,
   pickRandomClaimBadge,
 } from './types/tab';
 
@@ -233,33 +236,55 @@ export default function App() {
     });
   }, []);
 
-  const handleToggleRecipient = useCallback((tabId: string, recipientId: string) => {
-    const nowSec = Math.floor(Date.now() / 1000);
-    setTabs((prev) => {
-      const next = prev.map((tab) => {
-        if (tab.id !== tabId || tab.role !== 'host') return tab;
-        const nextRecipients = getTabRecipients(tab).map((rec) => {
-          if (rec.id !== recipientId) return rec;
-          const willSettle = rec.status !== 'settled';
+  const handleToggleRecipient = useCallback(
+    (tabId: string, recipientId: string, customCode?: string) => {
+      const nowSec = Math.floor(Date.now() / 1000);
+      setTabs((prev) => {
+        const next = prev.map((tab) => {
+          if (tab.id !== tabId || tab.role !== 'host') return tab;
+          const usedCodes = new Set(getUsedApprovalCodes(tab, recipientId));
+          const nextRecipients = getTabRecipients(tab).map((rec) => {
+            if (rec.id !== recipientId) return rec;
+            const willSettle = rec.status !== 'settled';
+            if (!willSettle) {
+              return {
+                ...rec,
+                status: 'pending' as const,
+                settledAt: undefined,
+                code: undefined,
+                rn: undefined,
+              };
+            }
+            const cleanCustom = customCode
+              ? normalizeApprovalCode(customCode).slice(0, 4)
+              : '';
+            if (cleanCustom && usedCodes.has(cleanCustom)) {
+              return rec;
+            }
+            const assignedCode =
+              cleanCustom || generateUniqueApprovalCode('numeric', usedCodes);
+            return {
+              ...rec,
+              status: 'settled' as const,
+              settledAt: nowSec,
+              code: assignedCode,
+            };
+          });
+          const nextStatus = deriveHostTabStatus(nextRecipients);
           return {
-            ...rec,
-            status: willSettle ? ('settled' as const) : ('pending' as const),
-            settledAt: willSettle ? nowSec : undefined,
+            ...tab,
+            recipients: nextRecipients,
+            status: nextStatus,
+            settledAt: nextStatus === 'settled' ? nowSec : undefined,
           };
         });
-        const nextStatus = deriveHostTabStatus(nextRecipients);
-        return {
-          ...tab,
-          recipients: nextRecipients,
-          status: nextStatus,
-          settledAt: nextStatus === 'settled' ? nowSec : undefined,
-        };
+        tabsRef.current = next;
+        saveTabs(next);
+        return next;
       });
-      tabsRef.current = next;
-      saveTabs(next);
-      return next;
-    });
-  }, []);
+    },
+    []
+  );
 
   const handleRenameRecipient = useCallback(
     (tabId: string, recipientId: string, rawName: string) => {
@@ -316,7 +341,8 @@ export default function App() {
       request: SettleRequestPayload,
       approved: boolean,
       note: string,
-      targetRecipientId?: string
+      targetRecipientId?: string,
+      customCode?: string
     ): HostDecisionResult => {
       const nowSec = Math.floor(Date.now() / 1000);
       const code = serializeSettleResponse({
@@ -335,45 +361,81 @@ export default function App() {
       let totalCount = 0;
       let pendingNames: string[] = [];
       let targetFriend = request.f;
+      let finalCode: string | undefined;
 
       if (approved) {
+        const currentTab =
+          tabsRef.current.find((tab) => tab.id === hostTab.id) ?? hostTab;
+        const recsDraft = getTabRecipients(currentTab).map((r) => ({...r}));
+        let matchIdx = targetRecipientId
+          ? recsDraft.findIndex((r) => r.id === targetRecipientId)
+          : -1;
+        if (matchIdx === -1) {
+          const reqLower = request.f.trim().toLowerCase();
+          matchIdx = recsDraft.findIndex(
+            (r) => r.status === 'pending' && r.name.trim().toLowerCase() === reqLower
+          );
+        }
+        if (matchIdx === -1) {
+          matchIdx = recsDraft.findIndex((r) => r.status === 'pending');
+        }
+
+        const excludeId = matchIdx !== -1 ? recsDraft[matchIdx].id : targetRecipientId;
+        const usedCodes = new Set(getUsedApprovalCodes(currentTab, excludeId));
+        const requestedCustom = customCode
+          ? normalizeApprovalCode(customCode).slice(0, 4)
+          : '';
+        finalCode =
+          requestedCustom && !usedCodes.has(requestedCustom)
+            ? requestedCustom
+            : generateUniqueApprovalCode('numeric', usedCodes);
+
         const next = tabsRef.current.map((tab) => {
           if (tab.id !== hostTab.id) return tab;
           const prevLog = tab.approvedSettlements ?? [];
           const alreadyLogged = prevLog.some((entry) => entry.rn === request.rn);
           const nextLog = alreadyLogged
-            ? prevLog
+            ? prevLog.map((entry) =>
+                entry.rn === request.rn ? {...entry, code: finalCode} : entry
+              )
             : [
                 ...prevLog,
-                {friend: request.f, amount: request.v, rn: request.rn, at: nowSec},
+                {
+                  friend: request.f,
+                  amount: request.v,
+                  rn: request.rn,
+                  code: finalCode,
+                  at: nowSec,
+                },
               ];
 
           const recs = getTabRecipients(tab).map((r) => ({...r}));
-          let matchIdx = targetRecipientId
+          let idx = targetRecipientId
             ? recs.findIndex((r) => r.id === targetRecipientId)
             : -1;
-          if (matchIdx === -1) {
+          if (idx === -1) {
             const reqLower = request.f.trim().toLowerCase();
-            matchIdx = recs.findIndex(
+            idx = recs.findIndex(
               (r) => r.status === 'pending' && r.name.trim().toLowerCase() === reqLower
             );
           }
-          if (matchIdx === -1) {
-            matchIdx = recs.findIndex((r) => r.status === 'pending');
+          if (idx === -1) {
+            idx = recs.findIndex((r) => r.status === 'pending');
           }
-          if (matchIdx !== -1) {
-            const slot = recs[matchIdx];
+          if (idx !== -1) {
+            const slot = recs[idx];
             const isGeneric = /^friend(\s+\d+)?$/i.test(slot.name.trim());
             const updatedName = isGeneric
               ? request.f.trim().slice(0, 24) || slot.name
               : slot.name;
             targetFriend = updatedName;
-            recs[matchIdx] = {
+            recs[idx] = {
               ...slot,
               name: updatedName,
               status: 'settled',
               settledAt: nowSec,
               rn: request.rn,
+              code: finalCode,
             };
           }
 
@@ -397,19 +459,28 @@ export default function App() {
         setTabs(next);
       }
 
+      const needsVerifyToken =
+        approved &&
+        Boolean(finalCode) &&
+        (!hostTab.settleSecret ||
+          normalizeApprovalCode(finalCode!) !==
+            normalizeApprovalCode(hostTab.settleSecret));
+
       const message = buildSettleResponseMessage(
         hostTab,
         targetFriend,
         approved,
         code,
         note || undefined,
-        approved ? hostTab.settleSecret : undefined
+        approved ? finalCode : undefined,
+        needsVerifyToken
       );
       return {
         status: approved ? 'approved' : 'declined',
         code,
         message,
-        ...(approved && hostTab.settleSecret ? {shortCode: hostTab.settleSecret} : {}),
+        ...(approved && finalCode ? {shortCode: finalCode} : {}),
+        ...(approved ? {needsVerifyToken} : {}),
         ...(note ? {note} : {}),
         nextTabStatus,
         paidCount,

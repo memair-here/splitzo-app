@@ -61,7 +61,8 @@ interface ScanViewProps {
     request: SettleRequestPayload,
     approved: boolean,
     note: string,
-    targetRecipientId?: string
+    targetRecipientId?: string,
+    customCode?: string
   ) => HostDecisionResult;
   onApplyHostReply: (rawCode: string, targetTabId?: string) => GuestReplyOutcome;
   onBack: () => void;

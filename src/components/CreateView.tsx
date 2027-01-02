@@ -459,18 +459,18 @@ export function CreateView({
       : Math.max(1, perPerson);
 
     const cleanedApproval = filterCodeByMode(approvalCode, approvalMode);
-    if (cleanedApproval.length > 0 && cleanedApproval.length < 4) {
+    if (cleanedApproval.length > 4) {
       setShowApprovalCode(true);
-      setError('Approval code needs at least 4 characters.');
+      setError('Approval code can be max 4 characters.');
       return;
     }
 
     const trimmedSpot = spotName.trim().slice(0, 60);
     const newId = generateTabId();
     const settleSecret =
-      cleanedApproval.length >= 4
+      cleanedApproval.length >= 1
         ? cleanedApproval
-        : generateApprovalCode(approvalMode);
+        : generateApprovalCode(approvalMode, 4);
     const hc = computeHostCommitment(settleSecret, newId);
 
     const newTab: SplitzoTab = {
@@ -1285,14 +1285,14 @@ export function CreateView({
                           ? 'e.g. CHAI'
                           : 'e.g. OK74'
                     }
-                    maxLength={12}
+                    maxLength={4}
                     aria-label="Custom approval code"
                     className="min-h-[46px] min-w-0 flex-1 rounded-2xl border border-zinc-200 bg-zinc-50 px-4 font-mono text-base font-bold tracking-[0.18em] text-zinc-950 placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-zinc-400 focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#09090B]/80 dark:text-zinc-50 dark:placeholder:text-zinc-600"
                   />
                   <button
                     type="button"
                     onClick={() => {
-                      setApprovalCode(generateApprovalCode(approvalMode));
+                      setApprovalCode(generateApprovalCode(approvalMode, 4));
                       if (error) setError(null);
                     }}
                     aria-label="Generate random approval code"
@@ -1304,7 +1304,7 @@ export function CreateView({
                 </div>
 
                 <p className="text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
-                  4 to 12 chars. Kept private until you approve a friend or settle the bill.
+                  Max 4 chars (numbers, letters, or both). You can set a unique code for each friend when settling.
                 </p>
               </div>
             )}

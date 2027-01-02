@@ -62,7 +62,7 @@ interface HomeViewProps {
   onOpenScan: () => void;
   onOpenHostQR: (tab: SplitzoTab) => void;
   onToggleSettled: (id: string) => void;
-  onToggleRecipient: (tabId: string, recipientId: string) => void;
+  onToggleRecipient: (tabId: string, recipientId: string, customCode?: string) => void;
   onRenameRecipient: (tabId: string, recipientId: string, name: string) => void;
   onEnsureSettleRequest: (
     tabId: string,

@@ -92,6 +92,8 @@ export interface TabRecipient {
   settledAt?: number;
   /** Optional request nonce when settled via a friend's request */
   rn?: string;
+  /** Unique max-4-char host approval code assigned to this friend */
+  code?: string;
 }
 
 export interface ApprovedSettlementRecord {
@@ -99,6 +101,7 @@ export interface ApprovedSettlementRecord {
   amount: number;
   rn: string;
   at: number;
+  code?: string;
 }
 
 export interface SplitzoTab extends SplitzoQRPayload {
@@ -496,6 +499,26 @@ export function getSettlementProgress(tab: SplitzoTab): SettlementProgress {
     paidNames: paidRecs.map((r) => r.name),
     pendingNames: pendingRecs.map((r) => r.name),
   };
+}
+
+/**
+ * Returns all approval codes already used by friends on this host tab (normalized uppercase).
+ */
+export function getUsedApprovalCodes(tab: SplitzoTab, excludeRecipientId?: string): string[] {
+  const used = new Set<string>();
+  const recipients = getTabRecipients(tab);
+  for (const rec of recipients) {
+    if (excludeRecipientId && rec.id === excludeRecipientId) continue;
+    if (rec.code && rec.code.trim()) {
+      used.add(rec.code.trim().toUpperCase());
+    }
+  }
+  for (const entry of tab.approvedSettlements ?? []) {
+    if (entry.code && entry.code.trim()) {
+      used.add(entry.code.trim().toUpperCase());
+    }
+  }
+  return Array.from(used);
 }
 
 /**
