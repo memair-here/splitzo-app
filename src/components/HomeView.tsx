@@ -486,6 +486,18 @@ export function HomeView({
                           </p>
                         )}
 
+                        {!isHost && (tab.b || tab.r) && (
+                          <p className="mt-1 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                            {tab.b && (
+                              <span className="font-semibold text-violet-700 dark:text-violet-300">
+                                {tab.b}
+                              </span>
+                            )}
+                            {tab.b && tab.r ? ' · ' : ''}
+                            {tab.r && <span className="font-mono">{tab.r}</span>}
+                          </p>
+                        )}
+
                         {tab.claimBadge && (
                           <p className="mt-1.5 text-xs font-medium text-violet-600 dark:text-violet-300/90">
                             <span aria-hidden="true">{tab.claimBadge.emoji}</span>{' '}

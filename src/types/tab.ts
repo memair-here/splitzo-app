@@ -60,6 +60,8 @@ export interface SplitzoQRPayload {
   sp?: SplitParticipant[];
   /** Optional category id (e.g. "grocery", "ride", "chai", "food") */
   k?: TabCategory;
+  /** Optional host bank or wallet name (e.g. "Meezan Bank", "SadaPay") */
+  b?: string;
   /** Optional host Raast ID, wallet handle, or IBAN */
   r?: string;
   /** Optional venue/place display name */
@@ -97,6 +99,7 @@ export type GenderOption =
 
 export interface HostProfile {
   name: string;
+  bankName?: string;
   raastId: string;
   avatarDataUrl?: string;
   gender?: GenderOption;
@@ -205,8 +208,11 @@ export function serializeQRPayload(tab: SplitzoQRPayload): string {
   if (isValidCategory(tab.k)) {
     payload.k = tab.k;
   }
+  if (tab.b && tab.b.trim().length > 0) {
+    payload.b = tab.b.trim().slice(0, 40);
+  }
   if (tab.r && tab.r.trim().length > 0) {
-    payload.r = tab.r.trim();
+    payload.r = tab.r.trim().slice(0, 64);
   }
   if (tab.pn && tab.pn.trim().length > 0) {
     payload.pn = tab.pn.trim().slice(0, 60);
@@ -232,6 +238,7 @@ export function parseQRPayload(raw: string): SplitzoQRPayload | null {
     const id = typeof data.id === 'string' ? data.id.trim().slice(0, 40) : '';
     const t = typeof data.t === 'string' ? data.t.trim().slice(0, 80) : '';
     const h = typeof data.h === 'string' ? data.h.trim().slice(0, 50) : '';
+    const b = typeof data.b === 'string' ? data.b.trim().slice(0, 40) : undefined;
     const r = typeof data.r === 'string' ? data.r.trim().slice(0, 64) : undefined;
     const pn = typeof data.pn === 'string' ? data.pn.trim().slice(0, 60) : undefined;
     const c = data.c ? normalizeCurrency(data.c) : DEFAULT_CURRENCY;
@@ -273,6 +280,7 @@ export function parseQRPayload(raw: string): SplitzoQRPayload | null {
       c,
       ...(m && sp ? {m, sp} : {}),
       ...(k ? {k} : {}),
+      ...(b ? {b} : {}),
       ...(r ? {r} : {}),
       ...(pn ? {pn} : {}),
       h,
@@ -368,8 +376,11 @@ export function buildReceiptText(tab: SplitzoTab): string {
       `Spot: ${tab.place.name}${tab.place.address ? `, ${tab.place.address}` : ''}`
     );
   }
-  if (tab.r) {
-    lines.push(`Pay to: \`${tab.r}\``);
+  if (tab.b && tab.b.trim()) {
+    lines.push(`Bank: ${tab.b.trim()}`);
+  }
+  if (tab.r && tab.r.trim()) {
+    lines.push(`Account / ID: \`${tab.r.trim()}\``);
   }
   lines.push('', 'Split in a flash with Splitzo. Works offline.');
   return lines.join('\n');

@@ -62,6 +62,17 @@ const GENDER_OPTIONS: {value: Exclude<GenderOption, ''>; label: string}[] = [
   {value: 'non-binary', label: 'Non-binary'},
 ];
 
+const BANK_SUGGESTIONS = [
+  'Meezan Bank',
+  'SadaPay',
+  'NayaPay',
+  'EasyPaisa',
+  'JazzCash',
+  'HBL',
+  'UBL',
+  'Bank Alfalah',
+];
+
 function cropImageToSquare(file: File, size = 256): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -108,6 +119,7 @@ export function SideMenuDrawer({
 }: SideMenuDrawerProps) {
   const [section, setSection] = useState<DrawerSection>('menu');
   const [nameInput, setNameInput] = useState(hostProfile.name);
+  const [bankInput, setBankInput] = useState(hostProfile.bankName ?? '');
   const [raastInput, setRaastInput] = useState(hostProfile.raastId);
   const [avatarInput, setAvatarInput] = useState<string | undefined>(
     hostProfile.avatarDataUrl
@@ -133,6 +145,7 @@ export function SideMenuDrawer({
   useEffect(() => {
     if (open) {
       setNameInput(hostProfile.name);
+      setBankInput(hostProfile.bankName ?? '');
       setRaastInput(hostProfile.raastId);
       setAvatarInput(hostProfile.avatarDataUrl);
       setGenderInput(hostProfile.gender || 'prefer-not-to-say');
@@ -150,6 +163,7 @@ export function SideMenuDrawer({
   }, [
     open,
     hostProfile.name,
+    hostProfile.bankName,
     hostProfile.raastId,
     hostProfile.avatarDataUrl,
     hostProfile.gender,
@@ -198,8 +212,10 @@ export function SideMenuDrawer({
 
   const handleProfileSubmit = (e: FormEvent) => {
     e.preventDefault();
+    const trimmedBank = bankInput.trim().slice(0, 40);
     onSaveProfile({
       name: nameInput.trim().slice(0, 50),
+      ...(trimmedBank ? {bankName: trimmedBank} : {bankName: undefined}),
       raastId: raastInput.trim().slice(0, 64),
       ...(avatarInput ? {avatarDataUrl: avatarInput} : {}),
       gender: genderInput || 'prefer-not-to-say',
@@ -307,7 +323,9 @@ export function SideMenuDrawer({
                       {hostProfile.name.trim() || 'Set up profile'}
                     </p>
                     <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400 sm:text-xs">
-                      {hostProfile.raastId.trim() || 'Name, photo & payout ID'}
+                      {[hostProfile.bankName?.trim(), hostProfile.raastId.trim()]
+                        .filter(Boolean)
+                        .join(' · ') || 'Name, bank & payout ID'}
                     </p>
                   </div>
                 </div>
@@ -738,10 +756,43 @@ export function SideMenuDrawer({
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                   <label
+                    htmlFor="drawer-bank-name"
+                    className="text-xs font-semibold tracking-tight text-zinc-600 dark:text-zinc-400"
+                  >
+                    Bank / wallet name
+                  </label>
+                  <span className="shrink-0 text-[11px] text-zinc-400 dark:text-zinc-600">
+                    Optional
+                  </span>
+                </div>
+                <input
+                  id="drawer-bank-name"
+                  type="text"
+                  list="drawer-bank-suggestions"
+                  value={bankInput}
+                  onChange={(e) => {
+                    setBankInput(e.target.value);
+                    if (savedNotice) setSavedNotice(false);
+                  }}
+                  placeholder="Meezan Bank, SadaPay, HBL..."
+                  maxLength={40}
+                  autoComplete="organization"
+                  className="mt-1.5 min-h-[44px] w-full min-w-0 rounded-2xl border border-zinc-200 bg-zinc-50 px-3 text-[13px] text-zinc-950 placeholder:text-zinc-400 focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#141417] dark:text-zinc-50 dark:placeholder:text-zinc-600 sm:min-h-[46px] sm:px-4 sm:text-sm"
+                />
+                <datalist id="drawer-bank-suggestions">
+                  {BANK_SUGGESTIONS.map((bank) => (
+                    <option key={bank} value={bank} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                  <label
                     htmlFor="drawer-raast-id"
                     className="text-xs font-semibold tracking-tight text-zinc-600 dark:text-zinc-400"
                   >
-                    Raast / wallet / IBAN
+                    IBAN / account / Raast ID
                   </label>
                   <span className="shrink-0 text-[11px] text-zinc-400 dark:text-zinc-600">
                     Optional
@@ -755,12 +806,12 @@ export function SideMenuDrawer({
                     setRaastInput(e.target.value);
                     if (savedNotice) setSavedNotice(false);
                   }}
-                  placeholder="0300-1234567, @handle"
+                  placeholder="PK00 MEZN... or 0300-1234567"
                   maxLength={64}
                   className="mt-1.5 min-h-[44px] w-full min-w-0 rounded-2xl border border-zinc-200 bg-zinc-50 px-3 font-mono text-[13px] text-zinc-950 placeholder:font-sans placeholder:text-zinc-400 focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#141417] dark:text-zinc-50 dark:placeholder:text-zinc-600 sm:min-h-[46px] sm:px-4 sm:text-sm"
                 />
                 <p className="mt-1.5 text-pretty text-[11px] leading-snug text-zinc-500">
-                  Shown on your QR card so friends know where to send it.
+                  Shown on your QR card, scan screen, and receipts.
                 </p>
               </div>
 
@@ -1087,8 +1138,8 @@ export function SideMenuDrawer({
                   </li>
                   <li>Tap the <strong>crown icon</strong> beside anyone&apos;s name to mark who actually paid the bill.</li>
                   <li>Feeling playful? Tap <strong>Shuffle</strong> to spin random roulette weights or <strong>Who treats?</strong> to pick one friend to cover the whole tab. Tap <strong>Even</strong> anytime to reset.</li>
-                  <li>Add your Name and optional Raast ID / wallet / IBAN, then tap <strong>Split it</strong> to generate your QR card.</li>
-                  <li>On uneven tabs, tap any friend&apos;s chip above the QR or row in <strong>Who owes what</strong> to highlight their exact amount, then tap <strong>Share receipt</strong> to copy the full breakdown.</li>
+                  <li>Add your Name plus optional <strong>Bank / wallet name</strong> and <strong>IBAN / account / Raast ID</strong>, then tap <strong>Split it</strong> to generate your QR card.</li>
+                  <li>On uneven tabs, tap any friend&apos;s chip above the QR or row in <strong>Who owes what</strong> to highlight their exact amount, then tap <strong>Share receipt</strong> to copy the full breakdown with your bank and account details.</li>
                 </ol>
               </section>
 
@@ -1100,7 +1151,7 @@ export function SideMenuDrawer({
                   <li>Tap Scan QR (or the Scan tab) and allow camera access.</li>
                   <li>Point your camera at the host&apos;s Splitzo QR screen. No internet or mobile data is required.</li>
                   <li>Testing on one device? Use <strong>Demo / Paste</strong> inside Scan to try sample bills (including <strong>Team Biryani</strong> for uneven splits) or paste a code manually.</li>
-                  <li>Your phone vibrates and opens the <strong>Splitzo Claimed!</strong> card showing your share, the host&apos;s name, their copyable payment ID, and a fun scanner badge.</li>
+                  <li>Your phone vibrates and opens the <strong>Splitzo Claimed!</strong> card showing your share, the sender&apos;s name, bank / wallet name, copyable account / ID, and a category-matched badge.</li>
                   <li>For uneven QR codes, tap your name under <strong>Who are you?</strong> to save your exact share to Home automatically.</li>
                 </ol>
               </section>

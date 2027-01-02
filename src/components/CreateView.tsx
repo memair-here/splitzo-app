@@ -19,6 +19,7 @@ import {
   TAB_CATEGORIES,
   type TabCategory,
   detectCategory,
+  getCategoryMeta,
 } from '../lib/categories';
 import {
   type CurrencyCode,
@@ -60,7 +61,8 @@ interface CreateViewProps {
   onOpenMenu: () => void;
 }
 
-const TITLE_PRESETS = ['Dinner', 'Chai', 'Coffee', 'Uber', 'Pizza', 'Trip'];
+const TITLE_PRESETS = ['Grocery', 'Dinner', 'Chai', 'Uber', 'Pizza', 'Trip', 'Bills'];
+const BANK_PRESETS = ['Meezan Bank', 'SadaPay', 'NayaPay', 'EasyPaisa', 'JazzCash', 'HBL', 'UBL', 'Bank Alfalah'];
 const PEOPLE_PRESETS = [2, 3, 4, 6, 8];
 const SPLIT_MODE_OPTIONS: {id: SplitMode; label: string}[] = [
   {id: 'equal', label: 'Equal'},
@@ -120,6 +122,7 @@ export function CreateView({
   const [hostIndex, setHostIndex] = useState(0);
   const [funNote, setFunNote] = useState<string | null>(null);
   const [hostName, setHostName] = useState(hostProfile.name);
+  const [bankName, setBankName] = useState(hostProfile.bankName ?? '');
   const [raastId, setRaastId] = useState(hostProfile.raastId);
   const [showDetails, setShowDetails] = useState(!hostProfile.name.trim());
   const [showNearby, setShowNearby] = useState(false);
@@ -163,8 +166,9 @@ export function CreateView({
 
   useEffect(() => {
     setHostName(hostProfile.name);
+    setBankName(hostProfile.bankName ?? '');
     setRaastId(hostProfile.raastId);
-  }, [hostProfile.name, hostProfile.raastId]);
+  }, [hostProfile.name, hostProfile.bankName, hostProfile.raastId]);
 
   const activeCurrency = getCurrency(currency);
 
@@ -223,14 +227,30 @@ export function CreateView({
 
   const persistHostDetails = () => {
     const nextName = hostName;
+    const nextBank = bankName.trim().slice(0, 40);
     const nextRaast = raastId;
-    if (nextName === hostProfile.name && nextRaast === hostProfile.raastId) return;
-    onUpdateHostProfile({...hostProfile, name: nextName, raastId: nextRaast});
+    if (
+      nextName === hostProfile.name &&
+      nextBank === (hostProfile.bankName ?? '') &&
+      nextRaast === hostProfile.raastId
+    ) {
+      return;
+    }
+    onUpdateHostProfile({
+      ...hostProfile,
+      name: nextName,
+      ...(nextBank ? {bankName: nextBank} : {bankName: undefined}),
+      raastId: nextRaast,
+    });
   };
 
   const handleHostNameChange = (value: string) => {
     setHostName(value);
     if (error) setError(null);
+  };
+
+  const handleBankNameChange = (value: string) => {
+    setBankName(value);
   };
 
   const handleRaastChange = (value: string) => {
@@ -448,10 +468,14 @@ export function CreateView({
       }
     }
 
+    const trimmedBank = bankName.trim().slice(0, 40);
+    const trimmedRaast = raastId.trim().slice(0, 64);
+
     onUpdateHostProfile({
       ...hostProfile,
       name: trimmedHost,
-      raastId: raastId.trim(),
+      ...(trimmedBank ? {bankName: trimmedBank} : {bankName: undefined}),
+      raastId: trimmedRaast,
     });
 
     const isUneven = splitMode !== 'equal' && unevenResult !== null;
@@ -491,7 +515,8 @@ export function CreateView({
       c: currency,
       k: category,
       ...(isUneven && sp ? {m: splitMode, sp} : {}),
-      ...(raastId.trim() ? {r: raastId.trim().slice(0, 64)} : {}),
+      ...(trimmedBank ? {b: trimmedBank} : {}),
+      ...(trimmedRaast ? {r: trimmedRaast} : {}),
       ...(selectedPlace ? {pn: selectedPlace.name.slice(0, 60), place: selectedPlace} : {}),
       h: trimmedHost.slice(0, 50),
       ts: Math.floor(Date.now() / 1000),
@@ -594,28 +619,53 @@ export function CreateView({
                   <span>Nearby</span>
                 </button>
               </div>
-              <input
-                id="bill-title"
-                type="text"
-                value={title}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setTitle(val);
-                  if (val.trim().length >= 2) {
-                    setShowSuggestions(true);
-                  } else if (val.trim().length === 0 && geoStatus === 'idle') {
-                    setShowSuggestions(false);
-                  }
-                  if (selectedPlace && val !== selectedPlace.name) {
-                    setSelectedPlace(null);
-                  }
-                  if (error) setError(null);
-                }}
-                placeholder="Dinner at Cheezious"
-                maxLength={80}
-                autoComplete="off"
-                className="mt-2 min-h-[46px] w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-4 text-base text-zinc-950 placeholder:text-zinc-400 transition-colors focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#09090B]/80 dark:text-zinc-50 dark:placeholder:text-zinc-600 dark:focus:border-violet-400/60"
-              />
+              <div className="mt-2 flex min-h-[48px] items-center gap-2 rounded-2xl border border-zinc-200 bg-zinc-50 pl-2.5 pr-3.5 transition-colors focus-within:border-violet-400 dark:border-white/10 dark:bg-[#09090B]/80 dark:focus-within:border-violet-400/60">
+                <span
+                  aria-hidden="true"
+                  title={getCategoryMeta(category).label}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-base shadow-sm dark:bg-white/[0.06] dark:shadow-none"
+                >
+                  {getCategoryMeta(category).emoji}
+                </span>
+                <input
+                  id="bill-title"
+                  type="text"
+                  value={title}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setTitle(val);
+                    if (val.trim().length >= 2) {
+                      setShowSuggestions(true);
+                    } else if (val.trim().length === 0 && geoStatus === 'idle') {
+                      setShowSuggestions(false);
+                    }
+                    if (selectedPlace && val !== selectedPlace.name) {
+                      setSelectedPlace(null);
+                    }
+                    if (error) setError(null);
+                  }}
+                  placeholder="01 Dozen Eggs, Uber, or Dinner"
+                  maxLength={80}
+                  autoComplete="off"
+                  className="min-w-0 flex-1 bg-transparent py-2.5 text-base text-zinc-950 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-50 dark:placeholder:text-zinc-600"
+                />
+                {title.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTitle('');
+                      setSelectedPlace(null);
+                      setCategoryLocked(false);
+                      setCategory('other');
+                      setShowSuggestions(false);
+                    }}
+                    aria-label="Clear title"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-zinc-200/70 hover:text-zinc-700 dark:hover:bg-white/10 dark:hover:text-zinc-200"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
 
               <NearbyTitleSuggestions
                 query={title}
@@ -684,9 +734,22 @@ export function CreateView({
                   <span className="text-[11px] font-semibold tracking-tight text-zinc-500 dark:text-zinc-400">
                     Category
                   </span>
-                  <span className="text-[10px] font-medium text-zinc-400 dark:text-zinc-500">
-                    {categoryLocked ? 'Manual · shown on scan' : 'Auto-detected · tap to change'}
-                  </span>
+                  {categoryLocked ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCategoryLocked(false);
+                        setCategory(detectCategory(title, selectedPlace?.name));
+                      }}
+                      className="rounded-full bg-violet-500/12 px-2 py-0.5 text-[10px] font-semibold text-violet-700 transition-colors hover:bg-violet-500/20 dark:bg-violet-500/20 dark:text-violet-200"
+                    >
+                      Custom · Reset auto
+                    </button>
+                  ) : (
+                    <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-white/[0.06] dark:text-zinc-400">
+                      Auto · {getCategoryMeta(category).label}
+                    </span>
+                  )}
                 </div>
                 <div
                   className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
@@ -1053,7 +1116,8 @@ export function CreateView({
                     {hostName.trim() || 'Your details'}
                   </span>
                   <span className="block truncate font-mono text-[11px] text-zinc-500">
-                    {raastId.trim() || 'Name & optional payment handle'}
+                    {[bankName.trim(), raastId.trim()].filter(Boolean).join(' · ') ||
+                      'Name, bank & payment ID'}
                   </span>
                 </span>
               </span>
@@ -1086,12 +1150,70 @@ export function CreateView({
                   />
                 </div>
                 <div>
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="bank-name"
+                      className="text-xs font-semibold tracking-tight text-zinc-500 dark:text-zinc-400"
+                    >
+                      Bank / wallet name
+                    </label>
+                    <span className="text-[11px] text-zinc-400 dark:text-zinc-600">
+                      Optional
+                    </span>
+                  </div>
+                  <input
+                    id="bank-name"
+                    type="text"
+                    list="splitzo-bank-list"
+                    value={bankName}
+                    onChange={(e) => handleBankNameChange(e.target.value)}
+                    onBlur={persistHostDetails}
+                    placeholder="Meezan Bank, SadaPay, HBL..."
+                    maxLength={40}
+                    autoComplete="organization"
+                    className="mt-1.5 min-h-[46px] w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-4 text-sm text-zinc-950 placeholder:text-zinc-400 focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#09090B]/80 dark:text-zinc-50 dark:placeholder:text-zinc-600 dark:focus:border-violet-400/60"
+                  />
+                  <datalist id="splitzo-bank-list">
+                    {BANK_PRESETS.map((bank) => (
+                      <option key={bank} value={bank} />
+                    ))}
+                  </datalist>
+                  <div className="mt-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    {BANK_PRESETS.slice(0, 6).map((bank) => {
+                      const active = bankName.trim().toLowerCase() === bank.toLowerCase();
+                      return (
+                        <button
+                          key={bank}
+                          type="button"
+                          onClick={() => {
+                            const nextVal = active ? '' : bank;
+                            setBankName(nextVal);
+                            onUpdateHostProfile({
+                              ...hostProfile,
+                              name: hostName,
+                              ...(nextVal ? {bankName: nextVal} : {bankName: undefined}),
+                              raastId,
+                            });
+                          }}
+                          className={`min-h-[26px] shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-all active:scale-95 ${
+                            active
+                              ? 'border-violet-400/50 bg-violet-500/15 text-violet-700 dark:border-violet-400/45 dark:bg-violet-500/20 dark:text-violet-200'
+                              : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-violet-400/40 hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-400 dark:hover:text-zinc-100'
+                          }`}
+                        >
+                          {bank}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div>
+                  <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="raast-id"
                       className="text-xs font-semibold tracking-tight text-zinc-500 dark:text-zinc-400"
                     >
-                      Raast / wallet / handle
+                      IBAN / account / Raast ID
                     </label>
                     <span className="text-[11px] text-zinc-400 dark:text-zinc-600">
                       Optional
@@ -1103,7 +1225,7 @@ export function CreateView({
                     value={raastId}
                     onChange={(e) => handleRaastChange(e.target.value)}
                     onBlur={persistHostDetails}
-                    placeholder="0300-1234567, @handle, or IBAN"
+                    placeholder="PK00 MEZN 0000... or 0300-1234567"
                     maxLength={64}
                     className="mt-1.5 min-h-[46px] w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-4 font-mono text-sm text-zinc-950 placeholder:font-sans placeholder:text-zinc-400 focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#09090B]/80 dark:text-zinc-50 dark:placeholder:text-zinc-600 dark:focus:border-violet-400/60"
                   />

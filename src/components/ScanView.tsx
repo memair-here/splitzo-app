@@ -54,6 +54,7 @@ interface DemoBill {
   s: number;
   c: CurrencyCode;
   k: TabCategory;
+  b?: string;
   r: string;
   h: string;
   m?: SplitMode;
@@ -68,6 +69,7 @@ const DEMO_BILLS: DemoBill[] = [
     s: 1450,
     c: 'PKR',
     k: 'food',
+    b: 'Meezan Bank',
     r: '0300-4821930',
     h: 'Hamza',
   },
@@ -78,6 +80,7 @@ const DEMO_BILLS: DemoBill[] = [
     s: 310,
     c: 'PKR',
     k: 'grocery',
+    b: 'SadaPay',
     r: '0300-4821930',
     h: 'Umair',
   },
@@ -88,6 +91,7 @@ const DEMO_BILLS: DemoBill[] = [
     s: 16,
     c: 'USD',
     k: 'ride',
+    b: 'Chase',
     r: '@alex.pay',
     h: 'Alex',
   },
@@ -98,6 +102,7 @@ const DEMO_BILLS: DemoBill[] = [
     s: 8,
     c: 'USD',
     k: 'chai',
+    b: 'Revolut',
     r: '@alex.pay',
     h: 'Alex',
   },
@@ -108,6 +113,7 @@ const DEMO_BILLS: DemoBill[] = [
     s: 1500,
     c: 'PKR',
     k: 'food',
+    b: 'NayaPay',
     r: '0321-5550199',
     h: 'Zain',
     m: 'shares',
@@ -269,6 +275,7 @@ export function ScanView({
       s: bill.s,
       c: bill.c,
       k: bill.k,
+      ...(bill.b ? {b: bill.b} : {}),
       r: bill.r,
       h: bill.h,
       ts: Math.floor(Date.now() / 1000),
@@ -580,7 +587,7 @@ export function ScanView({
           aria-modal="true"
           aria-labelledby="claimed-modal-title"
         >
-          <div className="animate-splitzo-spring w-full max-w-sm rounded-[2rem] border border-violet-300 bg-white p-6 text-center shadow-[0_24px_80px_-20px_rgba(139,92,246,0.45)] dark:border-violet-400/35 dark:bg-[#111113] dark:shadow-[0_24px_80px_-20px_rgba(139,92,246,0.6)]">
+          <div className="animate-splitzo-spring max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-[2rem] border border-violet-300 bg-white p-5 text-center shadow-[0_24px_80px_-20px_rgba(139,92,246,0.45)] dark:border-violet-400/35 dark:bg-[#111113] dark:shadow-[0_24px_80px_-20px_rgba(139,92,246,0.6)] sm:p-6">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:border-emerald-400/30 dark:text-emerald-400">
               <Check className="h-7 w-7" strokeWidth={2.7} />
             </div>
@@ -684,33 +691,55 @@ export function ScanView({
               </div>
             )}
 
-            {claimResult.tab.r && (
-              <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-left dark:border-white/[0.08] dark:bg-[#09090B]/80">
-                <div className="min-w-0">
-                  <p className="text-[11px] text-zinc-500">Pay to</p>
-                  <p className="truncate font-mono text-xs font-medium text-zinc-900 dark:text-zinc-100">
-                    {claimResult.tab.r}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyRaast(claimResult.tab.r!)}
-                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-semibold text-zinc-800 transition-all hover:bg-zinc-100 active:scale-95 dark:border-white/10 dark:bg-white/[0.06] dark:text-zinc-100 dark:hover:bg-white/[0.12]"
-                >
-                  {copiedRaast ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-500 dark:text-emerald-400" />
-                      <span className="text-emerald-600 dark:text-emerald-300">
-                        Copied!
+            {(claimResult.tab.h || claimResult.tab.b || claimResult.tab.r) && (
+              <div className="mt-3 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-left dark:border-white/[0.08] dark:bg-[#09090B]/80">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                      Sender &amp; payment details
+                    </p>
+                    <p className="truncate text-xs text-zinc-700 dark:text-zinc-300">
+                      <span className="text-zinc-500 dark:text-zinc-400">Name: </span>
+                      <span className="font-semibold text-zinc-950 dark:text-zinc-50">
+                        {claimResult.tab.h}
                       </span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      <span>Copy ID</span>
-                    </>
+                    </p>
+                    {claimResult.tab.b && (
+                      <p className="truncate text-xs text-zinc-700 dark:text-zinc-300">
+                        <span className="text-zinc-500 dark:text-zinc-400">Bank: </span>
+                        <span className="font-semibold text-violet-700 dark:text-violet-300">
+                          {claimResult.tab.b}
+                        </span>
+                      </p>
+                    )}
+                    {claimResult.tab.r && (
+                      <p className="break-all font-mono text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                        {claimResult.tab.r}
+                      </p>
+                    )}
+                  </div>
+                  {claimResult.tab.r && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyRaast(claimResult.tab.r!)}
+                      className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-semibold text-zinc-800 transition-all hover:bg-zinc-100 active:scale-95 dark:border-white/10 dark:bg-white/[0.06] dark:text-zinc-100 dark:hover:bg-white/[0.12] whitespace-nowrap"
+                    >
+                      {copiedRaast ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-500 dark:text-emerald-400" />
+                          <span className="text-emerald-600 dark:text-emerald-300">
+                            Copied!
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          <span>Copy ID</span>
+                        </>
+                      )}
+                    </button>
                   )}
-                </button>
+                </div>
               </div>
             )}
 

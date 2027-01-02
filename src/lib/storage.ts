@@ -111,10 +111,15 @@ export function loadTabs(): SplitzoTab[] {
         item.claimBadge && legacyBadgeTitles.has(item.claimBadge.title)
           ? catMeta.badges[0]
           : item.claimBadge;
+      const bankName =
+        typeof item.b === 'string' && item.b.trim()
+          ? item.b.trim().slice(0, 40)
+          : undefined;
       return {
         ...item,
         c: normalizeCurrency(item.c),
         k: resolvedCategory,
+        ...(bankName ? {b: bankName} : {b: undefined}),
         ...(validMode && sp ? {m: validMode, sp} : {m: undefined, sp: undefined}),
         ...(claimedAs ? {claimedAs} : {}),
         ...(claimBadge ? {claimBadge} : {}),
@@ -151,8 +156,14 @@ export function loadHostProfile(): HostProfile {
       ? profile.dob
       : undefined;
 
+  const bankName =
+    typeof profile.bankName === 'string' && profile.bankName.trim()
+      ? profile.bankName.trim().slice(0, 40)
+      : '';
+
   return {
     name: typeof profile.name === 'string' ? profile.name : '',
+    ...(bankName ? {bankName} : {}),
     raastId: typeof profile.raastId === 'string' ? profile.raastId : '',
     ...(avatar ? {avatarDataUrl: avatar} : {}),
     gender,
@@ -174,9 +185,14 @@ export function saveHostProfile(profile: HostProfile): void {
     typeof profile.dob === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(profile.dob)
       ? profile.dob
       : undefined;
+  const bankName =
+    typeof profile.bankName === 'string' && profile.bankName.trim()
+      ? profile.bankName.trim().slice(0, 40)
+      : '';
 
   writeJSON(STORAGE_KEYS.HOST_PROFILE, {
     name: profile.name.trim(),
+    ...(bankName ? {bankName} : {}),
     raastId: profile.raastId.trim(),
     ...(avatar ? {avatarDataUrl: avatar} : {}),
     ...(gender ? {gender} : {}),

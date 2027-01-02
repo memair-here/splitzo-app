@@ -391,33 +391,44 @@ export function HostQRView({
                 </div>
               )}
 
-              {tab.r && (
+              {(tab.b || tab.r) && (
                 <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-white/[0.08] dark:bg-[#09090B]/70">
-                  <div className="min-w-0">
-                    <p className="text-[11px] text-zinc-500">Pay to</p>
-                    <p className="truncate font-mono text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                      {tab.r}
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                      Pay to <span className="font-semibold text-zinc-800 dark:text-zinc-200">{tab.h}</span>
                     </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyRaast()}
-                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3.5 py-1.5 text-xs font-semibold tracking-tight text-zinc-800 transition-all hover:bg-zinc-100 active:scale-95 dark:border-white/10 dark:bg-white/[0.06] dark:text-zinc-100 dark:hover:bg-white/[0.12] whitespace-nowrap"
-                  >
-                    {copiedRaast ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-emerald-500 dark:text-emerald-400" />
-                        <span className="text-emerald-600 dark:text-emerald-300">
-                          Copied!
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5 text-zinc-400 dark:text-zinc-300" />
-                        <span>Copy ID</span>
-                      </>
+                    {tab.b && (
+                      <p className="truncate text-xs font-semibold text-violet-700 dark:text-violet-300">
+                        {tab.b}
+                      </p>
                     )}
-                  </button>
+                    {tab.r && (
+                      <p className="truncate font-mono text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                        {tab.r}
+                      </p>
+                    )}
+                  </div>
+                  {tab.r && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyRaast()}
+                      className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3.5 py-1.5 text-xs font-semibold tracking-tight text-zinc-800 transition-all hover:bg-zinc-100 active:scale-95 dark:border-white/10 dark:bg-white/[0.06] dark:text-zinc-100 dark:hover:bg-white/[0.12] whitespace-nowrap"
+                    >
+                      {copiedRaast ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-500 dark:text-emerald-400" />
+                          <span className="text-emerald-600 dark:text-emerald-300">
+                            Copied!
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5 text-zinc-400 dark:text-zinc-300" />
+                          <span>Copy ID</span>
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
               )}
             </div>
