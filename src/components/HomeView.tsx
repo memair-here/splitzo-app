@@ -26,6 +26,7 @@ import {
   formatExchangeRate,
   getExchangeRate,
 } from '../lib/exchangeRates';
+import {getSplitModeLabel} from '../lib/splitMath';
 import {copyToClipboard} from '../lib/storage';
 import {
   type SplitzoTab,
@@ -211,16 +212,16 @@ export function HomeView({
       </div>
 
       {/* Main layout */}
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:mt-8 lg:grid-cols-12 lg:items-start lg:gap-8">
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:mt-6 sm:gap-6 lg:mt-8 lg:grid-cols-12 lg:items-start lg:gap-8">
         {/* Balances & Actions */}
         <section
           aria-label="Balances"
-          className="space-y-3.5 lg:col-span-5 lg:sticky lg:top-8"
+          className="space-y-3 lg:col-span-5 lg:sticky lg:top-8"
         >
           {/* Switch summary / show live FX conversion note when open tabs use another currency */}
           {summary.otherCurrencies.length > 0 && (
             <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar">
                 {([currency, ...summary.otherCurrencies] as CurrencyCode[]).map((code) => {
                   const meta = getCurrency(code);
                   const isActive = code === currency;
@@ -230,7 +231,7 @@ export function HomeView({
                       type="button"
                       onClick={() => onCurrencyChange(code)}
                       title={`View totals in ${meta.name}`}
-                      className={`inline-flex min-h-[32px] items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all active:scale-95 whitespace-nowrap ${
+                      className={`inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-all active:scale-95 whitespace-nowrap ${
                         isActive
                           ? 'border-violet-400/50 bg-violet-500/15 text-violet-700 dark:border-violet-400/45 dark:bg-violet-500/20 dark:text-violet-200'
                           : 'border-zinc-200 bg-white/70 text-zinc-600 hover:border-violet-400/50 hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-400 dark:hover:border-violet-400/35 dark:hover:text-zinc-100'
@@ -258,9 +259,9 @@ export function HomeView({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-1 lg:gap-3.5">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-1 lg:gap-3.5">
             {/* You're owed */}
-            <div className="group rounded-3xl border border-zinc-200 bg-white/90 p-4 shadow-sm backdrop-blur-xl transition-colors hover:border-emerald-400/50 dark:border-white/10 dark:bg-[#111113]/90 dark:shadow-none dark:hover:border-emerald-400/30 sm:p-5">
+            <div className="group rounded-3xl border border-zinc-200 bg-white/90 p-3.5 shadow-sm backdrop-blur-xl transition-colors hover:border-emerald-400/50 dark:border-white/10 dark:bg-[#111113]/90 dark:shadow-none dark:hover:border-emerald-400/30 sm:p-5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium tracking-tight text-emerald-600 dark:text-emerald-300 sm:text-sm">
                   You&apos;re owed
@@ -280,7 +281,7 @@ export function HomeView({
             </div>
 
             {/* You owe */}
-            <div className="group rounded-3xl border border-zinc-200 bg-white/90 p-4 shadow-sm backdrop-blur-xl transition-colors hover:border-amber-400/50 dark:border-white/10 dark:bg-[#111113]/90 dark:shadow-none dark:hover:border-amber-400/30 sm:p-5">
+            <div className="group rounded-3xl border border-zinc-200 bg-white/90 p-3.5 shadow-sm backdrop-blur-xl transition-colors hover:border-amber-400/50 dark:border-white/10 dark:bg-[#111113]/90 dark:shadow-none dark:hover:border-amber-400/30 sm:p-5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium tracking-tight text-amber-600 dark:text-amber-300 sm:text-sm">
                   You owe
@@ -323,15 +324,15 @@ export function HomeView({
 
         {/* Recent tabs */}
         <section aria-label="Recent tabs" className="lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-display text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+          <div className="flex flex-nowrap items-center justify-between gap-2">
+            <h2 className="shrink-0 font-display text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
               Recent
             </h2>
             {tabs.length > 0 && (
               <div
                 role="tablist"
                 aria-label="Filter tabs"
-                className="inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-white/90 p-1 backdrop-blur-md dark:border-white/10 dark:bg-[#111113]/90"
+                className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-zinc-200 bg-white/90 p-0.5 backdrop-blur-md dark:border-white/10 dark:bg-[#111113]/90 sm:gap-1 sm:p-1"
               >
                 {(['all', 'pending', 'settled'] as const).map((mode) => (
                   <button
@@ -340,7 +341,7 @@ export function HomeView({
                     role="tab"
                     aria-selected={filter === mode}
                     onClick={() => setFilter(mode)}
-                    className={`min-h-[30px] rounded-full px-3 py-1 text-xs font-semibold capitalize tracking-tight transition-all active:scale-95 whitespace-nowrap ${
+                    className={`min-h-[28px] rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize tracking-tight transition-all active:scale-95 whitespace-nowrap sm:min-h-[30px] sm:px-3 sm:py-1 sm:text-xs ${
                       filter === mode
                         ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-950'
                         : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -403,7 +404,7 @@ export function HomeView({
                 return (
                   <li
                     key={tab.id}
-                    className={`rounded-3xl border bg-white/90 p-4 shadow-sm backdrop-blur-xl transition-all dark:bg-[#111113]/90 dark:shadow-none sm:p-5 ${
+                    className={`rounded-3xl border bg-white/90 p-3.5 shadow-sm backdrop-blur-xl transition-all dark:bg-[#111113]/90 dark:shadow-none sm:p-5 ${
                       isSettled
                         ? 'border-zinc-200/70 opacity-75 dark:border-white/[0.06]'
                         : 'border-zinc-200 hover:border-zinc-300 dark:border-white/10 dark:hover:border-white/20'
@@ -437,9 +438,23 @@ export function HomeView({
                         </div>
 
                         <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                          <span>{isHost ? 'Hosted' : `To ${tab.h}`}</span>
+                          <span>
+                            {isHost
+                              ? 'Hosted'
+                              : tab.claimedAs
+                                ? `To ${tab.h} as ${tab.claimedAs}`
+                                : `To ${tab.h}`}
+                          </span>
                           <span aria-hidden="true">·</span>
                           <span>{tab.p} ways</span>
+                          {tab.m && tab.m !== 'equal' && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-medium text-violet-600 dark:text-violet-300">
+                                {getSplitModeLabel(tab.m)}
+                              </span>
+                            </>
+                          )}
                           <span aria-hidden="true">·</span>
                           <span className="font-mono text-[11px] text-zinc-400 dark:text-zinc-500">
                             {tab.c}
@@ -484,19 +499,21 @@ export function HomeView({
                         )}
                         <p className="mt-0.5 text-[11px] text-zinc-500 tabular-nums">
                           {isHost
-                            ? `${formatCurrency(tab.s, tab.c)} each`
+                            ? tab.m && tab.m !== 'equal'
+                              ? `of ${formatCurrency(tab.a, tab.c)}`
+                              : `${formatCurrency(tab.s, tab.c)} each`
                             : `of ${formatCurrency(tab.a, tab.c)}`}
                         </p>
                       </div>
                     </div>
 
-                    <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200/80 pt-3 dark:border-white/[0.07]">
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="mt-3 flex flex-nowrap items-center justify-between gap-1.5 border-t border-zinc-200/80 pt-2.5 dark:border-white/[0.07] sm:mt-3.5 sm:gap-2 sm:pt-3">
+                      <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar sm:gap-2">
                         {isHost && (
                           <button
                             type="button"
                             onClick={() => onOpenHostQR(tab)}
-                            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/12 px-3 py-1 text-xs font-semibold tracking-tight text-violet-700 transition-all hover:bg-violet-500/20 active:scale-95 dark:bg-violet-500/15 dark:text-violet-200 dark:hover:bg-violet-500/25 whitespace-nowrap"
+                            className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/12 px-2.5 py-1 text-[11px] font-semibold tracking-tight text-violet-700 transition-all hover:bg-violet-500/20 active:scale-95 dark:bg-violet-500/15 dark:text-violet-200 dark:hover:bg-violet-500/25 whitespace-nowrap sm:min-h-[34px] sm:px-3 sm:text-xs"
                           >
                             <QrCode className="h-3.5 w-3.5 shrink-0" />
                             <span>QR</span>
@@ -506,7 +523,7 @@ export function HomeView({
                           <button
                             type="button"
                             onClick={() => void handleCopyRaast(tab)}
-                            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs font-semibold tracking-tight text-zinc-800 transition-all hover:bg-zinc-100 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.08] whitespace-nowrap"
+                            className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-semibold tracking-tight text-zinc-800 transition-all hover:bg-zinc-100 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.08] whitespace-nowrap sm:min-h-[34px] sm:px-3 sm:text-xs"
                           >
                             {isCopied ? (
                               <>
@@ -526,7 +543,7 @@ export function HomeView({
                         <button
                           type="button"
                           onClick={() => onToggleSettled(tab.id)}
-                          className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold tracking-tight transition-all active:scale-95 whitespace-nowrap ${
+                          className={`inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold tracking-tight transition-all active:scale-95 whitespace-nowrap sm:min-h-[34px] sm:px-3 sm:text-xs ${
                             isSettled
                               ? 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:bg-white/[0.08]'
                               : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:border-emerald-400/25 dark:text-emerald-300'

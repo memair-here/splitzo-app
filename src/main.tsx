@@ -1,8 +1,8 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
-import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
+import {initAppUpdateListener} from './lib/pwaUpdate';
 
 // Register global Maps auth/quota listeners before rendering
 (window as unknown as {gm_authFailure?: () => void}).gm_authFailure = () => {
@@ -18,14 +18,7 @@ console.error = (...args: unknown[]) => {
   }
 };
 
-if ('serviceWorker' in navigator) {
-  registerSW({
-    immediate: true,
-    onOfflineReady() {
-      // App shell cached for offline use
-    },
-  });
-}
+initAppUpdateListener();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

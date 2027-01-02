@@ -19,6 +19,8 @@ import {
 } from '../lib/currencies';
 import {copyToClipboard} from '../lib/storage';
 import {
+  type SplitMode,
+  type SplitParticipant,
   type SplitzoQRPayload,
   type SplitzoTab,
   generateTabId,
@@ -32,6 +34,7 @@ export interface ClaimResult {
 
 interface ScanViewProps {
   onClaimTab: (payload: SplitzoQRPayload) => ClaimResult;
+  onUpdateClaimedShare?: (tabId: string, participantName: string, amount: number) => void;
   onBack: () => void;
   onViewTabs: () => void;
   onOpenMenu: () => void;
@@ -47,6 +50,8 @@ interface DemoBill {
   c: CurrencyCode;
   r: string;
   h: string;
+  m?: SplitMode;
+  sp?: SplitParticipant[];
 }
 
 const DEMO_BILLS: DemoBill[] = [
@@ -78,6 +83,21 @@ const DEMO_BILLS: DemoBill[] = [
     h: 'Omar',
   },
   {
+    t: 'Team Biryani',
+    a: 4500,
+    p: 3,
+    s: 1500,
+    c: 'PKR',
+    r: '0321-5550199',
+    h: 'Zain',
+    m: 'shares',
+    sp: [
+      {n: 'Zain', v: 1800, w: 2, host: true},
+      {n: 'Ali', v: 1800, w: 2},
+      {n: 'Sara', v: 900, w: 1},
+    ],
+  },
+  {
     t: 'Sunday Brunch',
     a: 96,
     p: 4,
@@ -90,7 +110,13 @@ const DEMO_BILLS: DemoBill[] = [
 
 type CameraState = 'starting' | 'active' | 'error';
 
-export function ScanView({onClaimTab, onBack, onViewTabs, onOpenMenu}: ScanViewProps) {
+export function ScanView({
+  onClaimTab,
+  onUpdateClaimedShare,
+  onBack,
+  onViewTabs,
+  onOpenMenu,
+}: ScanViewProps) {
   const [cameraState, setCameraState] = useState<CameraState>('starting');
   const [cameraError, setCameraError] = useState('');
   const [scanNotice, setScanNotice] = useState<string | null>(null);
@@ -234,6 +260,8 @@ export function ScanView({onClaimTab, onBack, onViewTabs, onOpenMenu}: ScanViewP
       r: bill.r,
       h: bill.h,
       ts: Math.floor(Date.now() / 1000),
+      ...(bill.m && bill.m !== 'equal' ? {m: bill.m} : {}),
+      ...(bill.sp ? {sp: bill.sp} : {}),
     };
     void handleDecodedPayload(JSON.stringify(demoPayload));
   };
@@ -296,7 +324,7 @@ export function ScanView({onClaimTab, onBack, onViewTabs, onOpenMenu}: ScanViewP
         </button>
       </header>
 
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:mt-8 lg:grid-cols-12 lg:items-start lg:gap-8">
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:mt-6 sm:gap-6 lg:mt-8 lg:grid-cols-12 lg:items-start lg:gap-8">
         {/* Camera stage */}
         <div className="lg:col-span-7">
           <div className="relative mx-auto aspect-square w-full max-w-[400px] overflow-hidden rounded-3xl border border-zinc-200 bg-zinc-900 shadow-sm dark:border-white/10 dark:bg-[#111113] dark:shadow-none lg:max-w-none">
@@ -412,7 +440,7 @@ export function ScanView({onClaimTab, onBack, onViewTabs, onOpenMenu}: ScanViewP
                       </p>
                     </div>
                     <span className="shrink-0 font-mono text-sm font-semibold text-violet-600 tabular-nums dark:text-violet-300">
-                      {formatCurrency(bill.s, bill.c)}
+                      {bill.m && bill.m !== 'equal' ? 'Uneven' : formatCurrency(bill.s, bill.c)}
                     </span>
                   </button>
                 );
@@ -497,7 +525,7 @@ export function ScanView({onClaimTab, onBack, onViewTabs, onOpenMenu}: ScanViewP
                       </p>
                     </div>
                     <span className="shrink-0 font-mono text-sm font-semibold text-violet-600 tabular-nums dark:text-violet-300">
-                      {formatCurrency(bill.s, bill.c)}
+                      {bill.m && bill.m !== 'equal' ? 'Uneven' : formatCurrency(bill.s, bill.c)}
                     </span>
                   </button>
                 );
@@ -554,7 +582,9 @@ export function ScanView({onClaimTab, onBack, onViewTabs, onOpenMenu}: ScanViewP
 
             <div className="mt-4 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 dark:border-white/[0.08] dark:bg-[#09090B]/80">
               <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                You owe {claimResult.tab.h}
+                {claimResult.tab.claimedAs
+                  ? `${claimResult.tab.claimedAs} owes ${claimResult.tab.h}`
+                  : `You owe ${claimResult.tab.h}`}
               </p>
               <p className="mt-1 font-mono text-3xl font-bold tracking-tight text-amber-600 tabular-nums dark:text-amber-400">
                 {formatCurrency(claimResult.tab.s, claimResult.tab.c)}
@@ -563,6 +593,59 @@ export function ScanView({onClaimTab, onBack, onViewTabs, onOpenMenu}: ScanViewP
                 {claimResult.tab.t} · {claimResult.tab.p}x · {claimResult.tab.c}
               </p>
             </div>
+
+            {claimResult.tab.sp &&
+              claimResult.tab.sp.some((part) => !part.host) &&
+              (() => {
+                const guests = claimResult.tab.sp.filter((part) => !part.host);
+                return (
+                  <div className="mt-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-3 text-left dark:border-white/[0.08] dark:bg-[#09090B]/70">
+                    <p className="mb-2 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
+                      Who are you? Pick your share:
+                    </p>
+                    <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                      {guests.map((part, idx) => {
+                        const isPicked = claimResult.tab.claimedAs === part.n;
+                        return (
+                          <button
+                            key={`${part.n}_${idx}`}
+                            type="button"
+                            onClick={() => {
+                              onUpdateClaimedShare?.(claimResult.tab.id, part.n, part.v);
+                              setClaimResult((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      tab: {
+                                        ...prev.tab,
+                                        s: part.v,
+                                        claimedAs: part.n,
+                                      },
+                                    }
+                                  : null
+                              );
+                            }}
+                            className={`inline-flex min-h-[32px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-all active:scale-95 ${
+                              isPicked
+                                ? 'border-violet-500 bg-[#8B5CF6] text-white shadow-sm'
+                                : 'border-zinc-200 bg-white text-zinc-800 hover:border-violet-400/50 dark:border-white/10 dark:bg-[#141417] dark:text-zinc-100'
+                            }`}
+                          >
+                            <span>{part.n}</span>
+                            <span
+                              className={`font-mono text-[11px] tabular-nums ${
+                                isPicked ? 'text-violet-100' : 'text-zinc-500 dark:text-zinc-400'
+                              }`}
+                            >
+                              {formatCurrency(part.v, claimResult.tab.c)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
             {claimResult.tab.claimBadge && (
               <div className="mt-3 rounded-2xl border border-violet-300/60 bg-violet-50 px-4 py-3 dark:border-violet-400/25 dark:bg-violet-500/10">

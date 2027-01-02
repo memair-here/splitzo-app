@@ -170,6 +170,25 @@ export default function App() {
     return {tab: claimedTab, alreadyClaimed: false};
   }, []);
 
+  const handleUpdateClaimedShare = useCallback(
+    (tabId: string, participantName: string, amount: number) => {
+      const safeAmount = Math.max(0, Math.round(amount));
+      const next = tabsRef.current.map((tab) =>
+        tab.id === tabId
+          ? {
+              ...tab,
+              s: safeAmount,
+              claimedAs: participantName.trim().slice(0, 20),
+            }
+          : tab
+      );
+      tabsRef.current = next;
+      saveTabs(next);
+      setTabs(next);
+    },
+    []
+  );
+
   const handleToggleSettled = useCallback((id: string) => {
     setTabs((prev) => {
       const next = prev.map((tab) => {
@@ -277,6 +296,7 @@ export default function App() {
           {view === 'scan' && (
             <ScanView
               onClaimTab={handleClaimTab}
+              onUpdateClaimedShare={handleUpdateClaimedShare}
               onBack={() => setView('home')}
               onViewTabs={() => setView('home')}
               onOpenMenu={handleOpenMenu}

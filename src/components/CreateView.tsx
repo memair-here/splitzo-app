@@ -1,23 +1,39 @@
 import {
   ArrowLeft,
   ChevronDown,
+  Crown,
+  Dices,
   MapPin,
   Menu,
   Minus,
   Plus,
   QrCode,
+  Sparkles,
+  Trash2,
   User,
+  UserPlus,
   X,
 } from 'lucide-react';
-import {type FormEvent, useCallback, useEffect, useState} from 'react';
+import {type FormEvent, useCallback, useEffect, useMemo, useState} from 'react';
 import {
   type CurrencyCode,
   formatCurrency,
   getCurrency,
 } from '../lib/currencies';
+import {
+  buildParticipantsPayload,
+  computeExactSplit,
+  computePercentSplit,
+  computeSharesSplit,
+  distributeByWeights,
+  makeDefaultPercents,
+  makeHostHalfPercents,
+  spinRouletteWeights,
+} from '../lib/splitMath';
 import type {AppTheme} from '../lib/storage';
 import {
   type HostProfile,
+  type SplitMode,
   type SplitzoTab,
   type TabPlace,
   generateTabId,
@@ -41,6 +57,34 @@ interface CreateViewProps {
 
 const TITLE_PRESETS = ['Dinner', 'Chai', 'Coffee', 'Uber', 'Pizza', 'Trip'];
 const PEOPLE_PRESETS = [2, 3, 4, 6, 8];
+const SPLIT_MODE_OPTIONS: {id: SplitMode; label: string}[] = [
+  {id: 'equal', label: 'Equal'},
+  {id: 'exact', label: 'Exact'},
+  {id: 'percent', label: '%'},
+  {id: 'shares', label: 'Shares'},
+];
+const MAX_UNEVEN_PEOPLE = 12;
+
+interface ParticipantDraft {
+  id: number;
+  name: string;
+  exactInput: string;
+  percentInput: string;
+  shares: number;
+}
+
+function makeInitialDrafts(count: number, hostFirstName: string, totalAmount: number): ParticipantDraft[] {
+  const safeCount = Math.max(2, Math.min(MAX_UNEVEN_PEOPLE, count));
+  const equalAmounts = totalAmount > 0 ? distributeByWeights(totalAmount, Array(safeCount).fill(1)) : Array(safeCount).fill(0);
+  const equalPercents = makeDefaultPercents(safeCount);
+  return Array.from({length: safeCount}, (_, idx) => ({
+    id: idx + 1,
+    name: idx === 0 ? hostFirstName || 'You' : `Friend ${idx + 1}`,
+    exactInput: totalAmount > 0 ? String(equalAmounts[idx]) : '',
+    percentInput: String(equalPercents[idx]),
+    shares: 1,
+  }));
+}
 
 export function CreateView({
   hostProfile,
@@ -60,6 +104,12 @@ export function CreateView({
   );
   const [amountInput, setAmountInput] = useState('');
   const [people, setPeople] = useState(4);
+  const [splitMode, setSplitMode] = useState<SplitMode>('equal');
+  const [participants, setParticipants] = useState<ParticipantDraft[]>(() =>
+    makeInitialDrafts(4, hostProfile.name.trim().split(/\s+/)[0] || 'You', 0)
+  );
+  const [hostIndex, setHostIndex] = useState(0);
+  const [funNote, setFunNote] = useState<string | null>(null);
   const [hostName, setHostName] = useState(hostProfile.name);
   const [raastId, setRaastId] = useState(hostProfile.raastId);
   const [showDetails, setShowDetails] = useState(!hostProfile.name.trim());
@@ -109,9 +159,51 @@ export function CreateView({
     return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : 0;
   })();
 
-  const perPerson = numericAmount > 0 ? Math.round(numericAmount / people) : 0;
-  const owedByOthers = perPerson * (people - 1);
-  const hasRounding = numericAmount > 0 && perPerson * people !== numericAmount;
+  const parseDraftNum = (raw: string) => {
+    const cleaned = raw.replace(/,/g, '').trim();
+    if (!cleaned) return 0;
+    const val = Number(cleaned);
+    return Number.isFinite(val) && val > 0 ? val : 0;
+  };
+
+  const unevenResult = useMemo(() => {
+    if (splitMode === 'exact') {
+      return computeExactSplit(
+        numericAmount,
+        participants.map((p) => parseDraftNum(p.exactInput))
+      );
+    }
+    if (splitMode === 'percent') {
+      return computePercentSplit(
+        numericAmount,
+        participants.map((p) => parseDraftNum(p.percentInput))
+      );
+    }
+    if (splitMode === 'shares') {
+      return computeSharesSplit(
+        numericAmount,
+        participants.map((p) => p.shares)
+      );
+    }
+    return null;
+  }, [splitMode, numericAmount, participants]);
+
+  const effectivePeople = splitMode === 'equal' ? people : participants.length;
+  const perPerson = numericAmount > 0 ? Math.round(numericAmount / effectivePeople) : 0;
+  const safeHostIdx = Math.min(hostIndex, Math.max(0, participants.length - 1));
+  const yourShare =
+    splitMode === 'equal' || !unevenResult
+      ? perPerson
+      : (unevenResult.amounts[safeHostIdx] ?? 0);
+  const owedByOthers =
+    splitMode === 'equal' || !unevenResult
+      ? perPerson * (people - 1)
+      : unevenResult.amounts.reduce(
+          (sum, amt, idx) => (idx === safeHostIdx ? sum : sum + amt),
+          0
+        );
+  const hasRounding =
+    splitMode === 'equal' && numericAmount > 0 && perPerson * people !== numericAmount;
 
   const persistHostDetails = () => {
     const nextName = hostName;
@@ -137,6 +229,154 @@ export function CreateView({
 
   const adjustPeople = (delta: number) => {
     setPeople((prev) => Math.max(2, Math.min(50, prev + delta)));
+  };
+
+  const handleSwitchMode = (nextMode: SplitMode) => {
+    setError(null);
+    setFunNote(null);
+    if (nextMode === 'equal') {
+      setPeople(Math.max(2, participants.length));
+      setSplitMode('equal');
+      return;
+    }
+
+    // Seed participants from current people count when leaving equal mode
+    if (splitMode === 'equal') {
+      const targetCount = Math.max(2, Math.min(MAX_UNEVEN_PEOPLE, people));
+      const hostFirst = hostName.trim().split(/\s+/)[0] || 'You';
+      setParticipants(makeInitialDrafts(targetCount, hostFirst, numericAmount));
+      setHostIndex(0);
+    } else if (nextMode === 'exact' && numericAmount > 0 && unevenResult) {
+      // Carry calculated shares straight into Exact inputs
+      setParticipants((prev) =>
+        prev.map((p, idx) => ({
+          ...p,
+          exactInput: String(unevenResult.amounts[idx] ?? 0),
+        }))
+      );
+    } else if (nextMode === 'percent') {
+      const eq = makeDefaultPercents(participants.length);
+      setParticipants((prev) =>
+        prev.map((p, idx) => ({...p, percentInput: String(eq[idx])}))
+      );
+    }
+    setSplitMode(nextMode);
+  };
+
+  const handleAddParticipant = () => {
+    if (participants.length >= MAX_UNEVEN_PEOPLE) return;
+    setFunNote(null);
+    setError(null);
+    const nextCount = participants.length + 1;
+    const eqPct = makeDefaultPercents(nextCount);
+    setParticipants((prev) => [
+      ...prev.map((p, idx) => ({
+        ...p,
+        percentInput: splitMode === 'percent' ? String(eqPct[idx]) : p.percentInput,
+      })),
+      {
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        name: `Friend ${nextCount}`,
+        exactInput: '0',
+        percentInput: String(eqPct[nextCount - 1]),
+        shares: 1,
+      },
+    ]);
+  };
+
+  const handleRemoveParticipant = (idx: number) => {
+    if (participants.length <= 2) return;
+    setFunNote(null);
+    setError(null);
+    const nextList = participants.filter((_, i) => i !== idx);
+    if (splitMode === 'percent') {
+      const eqPct = makeDefaultPercents(nextList.length);
+      setParticipants(nextList.map((p, i) => ({...p, percentInput: String(eqPct[i])})));
+    } else {
+      setParticipants(nextList);
+    }
+    if (hostIndex === idx) {
+      setHostIndex(0);
+    } else if (hostIndex > idx) {
+      setHostIndex((h) => Math.max(0, h - 1));
+    }
+  };
+
+  const handleParticipantChange = (idx: number, patch: Partial<ParticipantDraft>) => {
+    setFunNote(null);
+    if (error) setError(null);
+    setParticipants((prev) => prev.map((p, i) => (i === idx ? {...p, ...patch} : p)));
+  };
+
+  const handleResetEven = () => {
+    setError(null);
+    setFunNote(null);
+    const eqAmounts =
+      numericAmount > 0
+        ? distributeByWeights(numericAmount, Array(participants.length).fill(1))
+        : participants.map(() => 0);
+    const eqPct = makeDefaultPercents(participants.length);
+    setParticipants((prev) =>
+      prev.map((p, idx) => ({
+        ...p,
+        exactInput: numericAmount > 0 ? String(eqAmounts[idx]) : '',
+        percentInput: String(eqPct[idx]),
+        shares: 1,
+      }))
+    );
+  };
+
+  const handleAutoFillRemaining = () => {
+    if (splitMode !== 'exact' || !unevenResult || numericAmount <= 0) return;
+    setError(null);
+    const diff = unevenResult.diff;
+    if (diff === 0) return;
+    // Apply remaining delta to the first empty row, else last non-host row
+    const emptyIdx = participants.findIndex((p) => parseDraftNum(p.exactInput) === 0);
+    const targetIdx =
+      emptyIdx >= 0
+        ? emptyIdx
+        : participants.findIndex((_, i) => i !== safeHostIdx);
+    const idx = targetIdx >= 0 ? targetIdx : 0;
+    const nextVal = Math.max(0, parseDraftNum(participants[idx].exactInput) + diff);
+    handleParticipantChange(idx, {exactInput: String(Math.round(nextVal))});
+  };
+
+  const handleHostHalf = () => {
+    const pcts = makeHostHalfPercents(participants.length, safeHostIdx);
+    setFunNote(null);
+    setError(null);
+    setParticipants((prev) =>
+      prev.map((p, idx) => ({...p, percentInput: String(pcts[idx])}))
+    );
+  };
+
+  const handleShuffleWeights = () => {
+    const weights = spinRouletteWeights(participants.length);
+    setError(null);
+    setSplitMode('shares');
+    setParticipants((prev) =>
+      prev.map((p, idx) => ({...p, shares: weights[idx]}))
+    );
+    setFunNote('Roulette weights spun! Tap Even anytime to reset.');
+  };
+
+  const handleWhoTreats = () => {
+    if (numericAmount <= 0) {
+      setError('Drop in the bill total first to spin.');
+      return;
+    }
+    const chosenIdx = Math.floor(Math.random() * participants.length);
+    const chosenName = participants[chosenIdx].name.trim() || `Friend ${chosenIdx + 1}`;
+    setError(null);
+    setSplitMode('exact');
+    setParticipants((prev) =>
+      prev.map((p, idx) => ({
+        ...p,
+        exactInput: idx === chosenIdx ? String(numericAmount) : '0',
+      }))
+    );
+    setFunNote(`${chosenName} treats the whole tab! Tap Even to undo.`);
   };
 
   const handlePickPlace = (place: TabPlace) => {
@@ -173,19 +413,67 @@ export function CreateView({
       return;
     }
 
+    if (splitMode !== 'equal' && unevenResult) {
+      if (splitMode === 'exact' && !unevenResult.isBalanced) {
+        setError(
+          unevenResult.diff > 0
+            ? `${formatCurrency(unevenResult.diff, currency)} still left to assign.`
+            : `${formatCurrency(Math.abs(unevenResult.diff), currency)} over the bill total.`
+        );
+        return;
+      }
+      if (splitMode === 'percent' && !unevenResult.isBalanced) {
+        setError(`Percentages must add up to 100% (now ${unevenResult.percentSum ?? 0}%).`);
+        return;
+      }
+      if (splitMode === 'shares' && !unevenResult.isBalanced) {
+        setError('Give at least one person a share above 0.');
+        return;
+      }
+    }
+
     onUpdateHostProfile({
       ...hostProfile,
       name: trimmedHost,
       raastId: raastId.trim(),
     });
 
+    const isUneven = splitMode !== 'equal' && unevenResult !== null;
+    const weights =
+      splitMode === 'percent'
+        ? participants.map((p) => parseDraftNum(p.percentInput))
+        : splitMode === 'shares'
+          ? participants.map((p) => p.shares)
+          : undefined;
+    const sp = isUneven
+      ? buildParticipantsPayload(
+          participants.map((p) => p.name),
+          unevenResult.amounts,
+          safeHostIdx,
+          splitMode,
+          weights
+        )
+      : undefined;
+    const nonHostShares = sp ? sp.filter((p) => !p.host && p.v > 0) : [];
+    const fallbackShare = isUneven
+      ? Math.max(
+          0,
+          nonHostShares.length > 0
+            ? Math.round(
+                nonHostShares.reduce((sum, p) => sum + p.v, 0) / nonHostShares.length
+              )
+            : Math.round(numericAmount / effectivePeople)
+        )
+      : Math.max(1, perPerson);
+
     const newTab: SplitzoTab = {
       id: generateTabId(),
       t: trimmedTitle.slice(0, 80),
       a: numericAmount,
-      p: people,
-      s: Math.max(1, perPerson),
+      p: effectivePeople,
+      s: fallbackShare,
       c: currency,
+      ...(isUneven && sp ? {m: splitMode, sp} : {}),
       ...(raastId.trim() ? {r: raastId.trim().slice(0, 64)} : {}),
       ...(selectedPlace ? {pn: selectedPlace.name.slice(0, 60), place: selectedPlace} : {}),
       h: trimmedHost.slice(0, 50),
@@ -231,11 +519,11 @@ export function CreateView({
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="mt-6 grid grid-cols-1 gap-5 lg:mt-8 lg:grid-cols-12 lg:items-start lg:gap-8"
+        className="mt-4 grid grid-cols-1 gap-3.5 sm:mt-6 sm:gap-5 lg:mt-8 lg:grid-cols-12 lg:items-start lg:gap-8"
       >
-        <div className="space-y-4 lg:col-span-7">
+        <div className="space-y-3 sm:space-y-4 lg:col-span-7">
           {/* Amount + Currency selector */}
-          <div className="relative z-20 rounded-3xl border border-zinc-200 bg-white/90 p-5 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-[#111113]/90 dark:shadow-none sm:p-6">
+          <div className="relative z-20 rounded-3xl border border-zinc-200 bg-white/90 p-4 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-[#111113]/90 dark:shadow-none sm:p-6">
             <div className="flex items-center justify-between gap-3">
               <label
                 htmlFor="bill-amount"
@@ -352,7 +640,7 @@ export function CreateView({
                 </div>
               )}
 
-              <div className="mt-3 flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              <div className="mt-2.5 flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:mt-3 sm:gap-2">
                 {TITLE_PRESETS.map((preset) => (
                   <button
                     key={preset}
@@ -361,7 +649,7 @@ export function CreateView({
                       setTitle(preset);
                       if (error) setError(null);
                     }}
-                    className={`min-h-[34px] shrink-0 rounded-full border px-3.5 py-1 text-xs font-semibold tracking-tight transition-all active:scale-95 whitespace-nowrap ${
+                    className={`min-h-[30px] shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold tracking-tight transition-all active:scale-95 whitespace-nowrap sm:min-h-[34px] sm:px-3.5 sm:text-xs ${
                       title === preset
                         ? 'border-violet-400/50 bg-violet-500/15 text-violet-700 dark:border-violet-400/45 dark:bg-violet-500/20 dark:text-violet-100'
                         : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-300 hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-400 dark:hover:border-white/20 dark:hover:text-zinc-100'
@@ -374,53 +662,317 @@ export function CreateView({
             </div>
           </div>
 
-          {/* People stepper */}
-          <div className="relative z-10 rounded-3xl border border-zinc-200 bg-white/90 p-5 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-[#111113]/90 dark:shadow-none sm:p-6">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold tracking-tight text-zinc-500 dark:text-zinc-400">
-                Split between
+          {/* Split mode & people */}
+          <div className="relative z-10 rounded-3xl border border-zinc-200 bg-white/90 p-4 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-[#111113]/90 dark:shadow-none sm:p-6">
+            <div className="flex flex-nowrap items-center justify-between gap-2">
+              <span className="shrink-0 text-xs font-semibold tracking-tight text-zinc-500 dark:text-zinc-400">
+                Split mode
               </span>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => adjustPeople(-1)}
-                  disabled={people <= 2}
-                  aria-label="Fewer people"
-                  className="flex h-10 w-10 items-center justify-center rounded-full border border-zinc-200 bg-zinc-100 text-zinc-900 transition-all hover:bg-zinc-200 active:scale-90 disabled:pointer-events-none disabled:opacity-35 dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-100 dark:hover:bg-white/[0.1]"
-                >
-                  <Minus className="h-4 w-4" />
-                </button>
-                <span className="min-w-[2.5ch] text-center font-mono text-2xl font-bold text-zinc-950 tabular-nums dark:text-zinc-50">
-                  {people}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => adjustPeople(1)}
-                  disabled={people >= 50}
-                  aria-label="More people"
-                  className="flex h-10 w-10 items-center justify-center rounded-full border border-zinc-200 bg-zinc-100 text-zinc-900 transition-all hover:bg-zinc-200 active:scale-90 disabled:pointer-events-none disabled:opacity-35 dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-100 dark:hover:bg-white/[0.1]"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
+              <div
+                role="tablist"
+                aria-label="Split mode"
+                className="grid shrink-0 grid-cols-4 gap-0.5 rounded-full border border-zinc-200 bg-zinc-100 p-0.5 dark:border-white/10 dark:bg-[#09090B]/80 sm:gap-1 sm:p-1"
+              >
+                {SPLIT_MODE_OPTIONS.map((opt) => {
+                  const active = splitMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => handleSwitchMode(opt.id)}
+                      className={`min-h-[28px] rounded-full px-2 py-0.5 text-[11px] font-semibold tracking-tight transition-all active:scale-95 whitespace-nowrap sm:min-h-[30px] sm:px-3 sm:py-1 sm:text-xs ${
+                        active
+                          ? 'bg-violet-600 text-white shadow-sm'
+                          : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="mt-4 flex items-center gap-2">
-              {PEOPLE_PRESETS.map((count) => (
-                <button
-                  key={count}
-                  type="button"
-                  onClick={() => setPeople(count)}
-                  className={`min-h-[38px] flex-1 rounded-full border font-mono text-xs font-semibold tabular-nums transition-all active:scale-95 ${
-                    people === count
-                      ? 'border-violet-400/50 bg-violet-500/15 text-violet-700 dark:border-violet-400/45 dark:bg-violet-500/20 dark:text-violet-100'
-                      : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-300 hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-400 dark:hover:border-white/20 dark:hover:text-zinc-100'
-                  }`}
-                >
-                  {count}
-                </button>
-              ))}
-            </div>
+            {splitMode === 'equal' ? (
+              <div className="mt-4 border-t border-zinc-200/80 pt-4 dark:border-white/[0.08]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold tracking-tight text-zinc-500 dark:text-zinc-400">
+                    Split between
+                  </span>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => adjustPeople(-1)}
+                      disabled={people <= 2}
+                      aria-label="Fewer people"
+                      className="flex h-10 w-10 items-center justify-center rounded-full border border-zinc-200 bg-zinc-100 text-zinc-900 transition-all hover:bg-zinc-200 active:scale-90 disabled:pointer-events-none disabled:opacity-35 dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-100 dark:hover:bg-white/[0.1]"
+                    >
+                      <Minus className="h-4 w-4" />
+                    </button>
+                    <span className="min-w-[2.5ch] text-center font-mono text-2xl font-bold text-zinc-950 tabular-nums dark:text-zinc-50">
+                      {people}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => adjustPeople(1)}
+                      disabled={people >= 50}
+                      aria-label="More people"
+                      className="flex h-10 w-10 items-center justify-center rounded-full border border-zinc-200 bg-zinc-100 text-zinc-900 transition-all hover:bg-zinc-200 active:scale-90 disabled:pointer-events-none disabled:opacity-35 dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-100 dark:hover:bg-white/[0.1]"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-3 flex items-center gap-1.5 sm:mt-4 sm:gap-2">
+                  {PEOPLE_PRESETS.map((count) => (
+                    <button
+                      key={count}
+                      type="button"
+                      onClick={() => setPeople(count)}
+                      className={`min-h-[34px] flex-1 rounded-full border font-mono text-xs font-semibold tabular-nums transition-all active:scale-95 sm:min-h-[38px] ${
+                        people === count
+                          ? 'border-violet-400/50 bg-violet-500/15 text-violet-700 dark:border-violet-400/45 dark:bg-violet-500/20 dark:text-violet-100'
+                          : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-300 hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-400 dark:hover:border-white/20 dark:hover:text-zinc-100'
+                      }`}
+                    >
+                      {count}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="mt-3 space-y-2.5 border-t border-zinc-200/80 pt-3 dark:border-white/[0.08] sm:mt-4 sm:space-y-3 sm:pt-4">
+                {/* Quick helpers: single compact row */}
+                <div className="flex flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar sm:gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleResetEven}
+                    className="inline-flex min-h-[28px] shrink-0 items-center whitespace-nowrap rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[11px] font-semibold text-zinc-700 transition-all hover:border-violet-400/50 hover:text-violet-700 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:text-violet-200 sm:min-h-[30px] sm:px-2.5"
+                  >
+                    Even
+                  </button>
+                  {splitMode === 'percent' && (
+                    <button
+                      type="button"
+                      onClick={handleHostHalf}
+                      className="inline-flex min-h-[28px] shrink-0 items-center whitespace-nowrap rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[11px] font-semibold text-zinc-700 transition-all hover:border-violet-400/50 hover:text-violet-700 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:text-violet-200 sm:min-h-[30px] sm:px-2.5"
+                    >
+                      Host 50%
+                    </button>
+                  )}
+                  {splitMode === 'exact' && unevenResult && unevenResult.diff !== 0 && numericAmount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleAutoFillRemaining}
+                      className="inline-flex min-h-[28px] shrink-0 items-center whitespace-nowrap rounded-full border border-violet-400/40 bg-violet-500/12 px-2 py-0.5 text-[11px] font-semibold text-violet-700 transition-all hover:bg-violet-500/20 active:scale-95 dark:border-violet-400/35 dark:text-violet-200 sm:min-h-[30px] sm:px-2.5"
+                    >
+                      Auto-fill
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleShuffleWeights}
+                    className="inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 transition-all hover:bg-emerald-500/20 active:scale-95 dark:border-emerald-400/25 dark:text-emerald-300 sm:min-h-[30px] sm:px-2.5"
+                  >
+                    <Dices className="h-3 w-3 shrink-0" />
+                    <span>Shuffle</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleWhoTreats}
+                    className="inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-700 transition-all hover:bg-amber-500/20 active:scale-95 dark:border-amber-400/25 dark:text-amber-300 sm:min-h-[30px] sm:px-2.5"
+                  >
+                    <Sparkles className="h-3 w-3 shrink-0" />
+                    <span>Who treats?</span>
+                  </button>
+                </div>
+
+                {funNote && (
+                  <p className="rounded-xl border border-violet-300/50 bg-violet-50 px-3 py-1.5 text-[11px] font-medium text-violet-800 dark:border-violet-400/25 dark:bg-violet-500/10 dark:text-violet-200">
+                    {funNote}
+                  </p>
+                )}
+
+                {/* Participant rows */}
+                <ul className="space-y-1.5 sm:space-y-2">
+                  {participants.map((person, idx) => {
+                    const isHost = idx === safeHostIdx;
+                    const calcAmount = unevenResult?.amounts[idx] ?? 0;
+
+                    return (
+                      <li
+                        key={person.id}
+                        className="flex flex-nowrap items-center gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-50 px-2 py-1.5 dark:border-white/[0.08] dark:bg-[#09090B]/70 sm:gap-2 sm:px-2.5 sm:py-2"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setHostIndex(idx)}
+                          title={isHost ? 'Paid the bill' : 'Tap to mark as payer'}
+                          aria-label={isHost ? `${person.name} paid the bill` : `Mark ${person.name} as payer`}
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-all active:scale-90 sm:h-7 sm:w-7 ${
+                            isHost
+                              ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-600 dark:border-emerald-400/40 dark:text-emerald-300'
+                              : 'border-zinc-200 bg-white text-zinc-400 hover:text-zinc-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-500 dark:hover:text-zinc-200'
+                          }`}
+                        >
+                          <Crown className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                        </button>
+
+                        <input
+                          type="text"
+                          value={person.name}
+                          onChange={(e) => handleParticipantChange(idx, {name: e.target.value})}
+                          maxLength={20}
+                          aria-label={`Person ${idx + 1} name`}
+                          placeholder={`Friend ${idx + 1}`}
+                          className="min-w-0 flex-1 bg-transparent text-xs font-semibold text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-600 sm:text-sm"
+                        />
+
+                        {splitMode === 'exact' && (
+                          <div className="flex shrink-0 items-center gap-0.5 rounded-xl border border-zinc-200 bg-white px-2 py-1 dark:border-white/10 dark:bg-[#111113] sm:gap-1">
+                            <span className="font-mono text-[10px] text-zinc-400 sm:text-[11px]">
+                              {activeCurrency.symbol}
+                            </span>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={person.exactInput}
+                              onChange={(e) =>
+                                handleParticipantChange(idx, {
+                                  exactInput: e.target.value.replace(/[^0-9.,]/g, ''),
+                                })
+                              }
+                              aria-label={`${person.name} exact amount`}
+                              placeholder="0"
+                              className="w-[58px] bg-transparent text-right font-mono text-xs font-semibold text-zinc-950 tabular-nums focus:outline-none dark:text-zinc-50 sm:w-[82px]"
+                            />
+                          </div>
+                        )}
+
+                        {splitMode === 'percent' && (
+                          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+                            <span className="font-mono text-[10px] text-zinc-500 tabular-nums dark:text-zinc-400 sm:text-[11px]">
+                              {formatCurrency(calcAmount, currency)}
+                            </span>
+                            <div className="flex items-center gap-0.5 rounded-xl border border-zinc-200 bg-white px-1.5 py-1 dark:border-white/10 dark:bg-[#111113] sm:px-2">
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={person.percentInput}
+                                onChange={(e) =>
+                                  handleParticipantChange(idx, {
+                                    percentInput: e.target.value.replace(/[^0-9.]/g, ''),
+                                  })
+                                }
+                                aria-label={`${person.name} percent`}
+                                placeholder="0"
+                                className="w-[34px] bg-transparent text-right font-mono text-xs font-semibold text-zinc-950 tabular-nums focus:outline-none dark:text-zinc-50 sm:w-[42px]"
+                              />
+                              <span className="font-mono text-[10px] text-zinc-400 sm:text-[11px]">%</span>
+                            </div>
+                          </div>
+                        )}
+
+                        {splitMode === 'shares' && (
+                          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+                            <span className="font-mono text-[10px] text-zinc-500 tabular-nums dark:text-zinc-400 sm:text-[11px]">
+                              {formatCurrency(calcAmount, currency)}
+                            </span>
+                            <div className="flex items-center gap-0.5 rounded-full border border-zinc-200 bg-white p-0.5 dark:border-white/10 dark:bg-[#111113] sm:gap-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleParticipantChange(idx, {
+                                    shares: Math.max(0, Math.round((person.shares - 0.5) * 10) / 10),
+                                  })
+                                }
+                                aria-label={`Decrease ${person.name} share`}
+                                className="flex h-6 w-6 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 active:scale-90 dark:text-zinc-300 dark:hover:bg-white/10"
+                              >
+                                <Minus className="h-3 w-3" />
+                              </button>
+                              <span className="min-w-[2.6ch] text-center font-mono text-[11px] font-bold text-violet-700 tabular-nums dark:text-violet-300 sm:min-w-[3ch]">
+                                {person.shares}x
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleParticipantChange(idx, {
+                                    shares: Math.min(10, Math.round((person.shares + 0.5) * 10) / 10),
+                                  })
+                                }
+                                aria-label={`Increase ${person.name} share`}
+                                className="flex h-6 w-6 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 active:scale-90 dark:text-zinc-300 dark:hover:bg-white/10"
+                              >
+                                <Plus className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {participants.length > 2 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveParticipant(idx)}
+                            aria-label={`Remove ${person.name}`}
+                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-rose-500/10 hover:text-rose-600 dark:text-zinc-500 dark:hover:text-rose-400 sm:h-7 sm:w-7"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                <div className="flex flex-nowrap items-center justify-between gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={handleAddParticipant}
+                    disabled={participants.length >= MAX_UNEVEN_PEOPLE}
+                    className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-200 bg-white px-3 py-1 text-[11px] font-semibold text-zinc-700 transition-all hover:border-violet-400/50 hover:text-violet-700 active:scale-95 disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:text-violet-200 sm:min-h-[34px] sm:text-xs"
+                  >
+                    <UserPlus className="h-3.5 w-3.5 shrink-0" />
+                    <span>Add person</span>
+                  </button>
+
+                  {unevenResult && (
+                    <span
+                      className={`font-mono text-[11px] font-semibold tabular-nums ${
+                        unevenResult.isBalanced
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-amber-600 dark:text-amber-400'
+                      }`}
+                    >
+                      {splitMode === 'exact' && numericAmount > 0 && (
+                        unevenResult.diff === 0
+                          ? 'Matched 100%'
+                          : unevenResult.diff > 0
+                            ? `${formatCurrency(unevenResult.diff, currency)} left`
+                            : `${formatCurrency(Math.abs(unevenResult.diff), currency)} over`
+                      )}
+                      {splitMode === 'percent' && (
+                        unevenResult.isBalanced
+                          ? '100% matched'
+                          : `${unevenResult.percentSum ?? 0}% / 100%`
+                      )}
+                      {splitMode === 'shares' && (
+                        numericAmount > 0
+                          ? `${participants.reduce((s, p) => s + p.shares, 0)}x total`
+                          : 'Add total above'
+                      )}
+                    </span>
+                  )}
+                </div>
+
+                <p className="text-[10px] text-zinc-400 dark:text-zinc-500">
+                  Crown marks who paid the bill. Tap any crown to switch.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Collapsible host details */}
@@ -501,22 +1053,22 @@ export function CreateView({
         </div>
 
         {/* Live preview & CTA */}
-        <div className="space-y-4 lg:col-span-5 lg:sticky lg:top-8">
-          <div className="rounded-3xl border border-violet-300/60 bg-white/95 p-6 shadow-sm backdrop-blur-xl dark:border-violet-400/25 dark:bg-[#111113]/90 dark:shadow-[0_0_40px_-20px_rgba(139,92,246,0.55)]">
+        <div className="space-y-3 sm:space-y-4 lg:col-span-5 lg:sticky lg:top-8">
+          <div className="rounded-3xl border border-violet-300/60 bg-white/95 p-4 shadow-sm backdrop-blur-xl dark:border-violet-400/25 dark:bg-[#111113]/90 dark:shadow-[0_0_40px_-20px_rgba(139,92,246,0.55)] sm:p-6">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold tracking-tight text-violet-600 dark:text-violet-300">
-                Each person pays
+                {splitMode === 'equal' ? 'Each person pays' : 'Your share'}
               </span>
               <span className="font-mono text-[11px] text-zinc-500">
-                {currency}
+                {splitMode === 'equal' ? currency : `${splitMode.toUpperCase()} · ${currency}`}
               </span>
             </div>
             <p className="mt-2 font-mono text-4xl font-bold tracking-tight text-zinc-950 tabular-nums dark:text-zinc-50">
-              {formatCurrency(perPerson, currency)}
+              {formatCurrency(yourShare, currency)}
             </p>
             <div className="mt-4 flex items-center justify-between border-t border-zinc-200/80 pt-4 text-xs dark:border-white/[0.08]">
               <span className="text-zinc-500 dark:text-zinc-400">
-                You&apos;re owed ({people - 1} others)
+                You&apos;re owed ({effectivePeople - 1} others)
               </span>
               <span className="font-mono text-sm font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">
                 {formatCurrency(owedByOthers, currency)}

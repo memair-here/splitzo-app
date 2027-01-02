@@ -10,6 +10,10 @@ export default defineConfig(() => {
 
   return {
     base,
+    define: {
+      __APP_VERSION__: JSON.stringify('2.1.0'),
+      __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)),
+    },
     plugins: [
       react(),
       tailwindcss(),

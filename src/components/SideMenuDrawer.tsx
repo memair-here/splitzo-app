@@ -3,6 +3,7 @@ import {
   BookOpen,
   Camera,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Database,
@@ -19,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import {type ChangeEvent, type FormEvent, useEffect, useRef, useState} from 'react';
+import {useAppUpdate} from '../hooks/useAppUpdate';
 import {
   CURRENCIES,
   type CurrencyCode,
@@ -120,6 +122,13 @@ export function SideMenuDrawer({
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearedNotice, setClearedNotice] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const {
+    status: updateStatus,
+    version: appVersion,
+    buildDate,
+    checkForUpdate,
+    applyUpdate,
+  } = useAppUpdate();
 
   useEffect(() => {
     if (open) {
@@ -410,6 +419,93 @@ export function SideMenuDrawer({
                 </div>
               </div>
 
+              {/* App update */}
+              <div>
+                <p className="mb-2 px-1 text-[11px] font-semibold tracking-tight text-zinc-500 dark:text-zinc-400 sm:text-xs">
+                  App update
+                </p>
+                <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-3 dark:border-white/10 dark:bg-[#141417] sm:p-3.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-[13px] font-semibold tracking-tight text-zinc-950 dark:text-zinc-50 sm:text-sm">
+                        Splitzo v{appVersion}
+                      </p>
+                      <p className="mt-0.5 text-[11px] leading-snug text-pretty text-zinc-500 dark:text-zinc-400">
+                        {updateStatus === 'checking' ? (
+                          'Checking for updates...'
+                        ) : updateStatus === 'update-available' ? (
+                          <>
+                            New version ready.
+                            <br />
+                            Tap below to install.
+                          </>
+                        ) : updateStatus === 'updating' ? (
+                          'Applying update and reloading...'
+                        ) : updateStatus === 'up-to-date' ? (
+                          'You are on the latest version.'
+                        ) : updateStatus === 'offline' ? (
+                          <>
+                            Offline right now.
+                            <br />
+                            Connect to check updates.
+                          </>
+                        ) : updateStatus === 'unsupported' ? (
+                          buildDate ? (
+                            <>
+                              Built {buildDate}.
+                              <br />
+                              Updates run when installed.
+                            </>
+                          ) : (
+                            'Updates run when installed.'
+                          )
+                        ) : buildDate ? (
+                          `Built ${buildDate}`
+                        ) : (
+                          'Tap to check for updates.'
+                        )}
+                      </p>
+                    </div>
+                    {updateStatus === 'up-to-date' && (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500 dark:text-emerald-400" />
+                    )}
+                  </div>
+
+                  {updateStatus === 'update-available' ? (
+                    <button
+                      type="button"
+                      onClick={() => void applyUpdate()}
+                      className="mt-3 flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-full bg-[#8B5CF6] px-3.5 py-2 text-xs font-semibold text-white shadow-[0_0_20px_-6px_rgba(139,92,246,0.75)] transition-all hover:bg-violet-500 active:scale-95"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+                      <span>Update now</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={updateStatus === 'checking' || updateStatus === 'updating'}
+                      onClick={() => void checkForUpdate()}
+                      className="mt-3 flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 transition-all hover:border-violet-400/50 hover:text-violet-700 active:scale-95 disabled:opacity-60 dark:border-white/10 dark:bg-[#0C0C0E] dark:text-zinc-200 dark:hover:border-violet-400/40 dark:hover:text-violet-300"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 shrink-0 ${
+                          updateStatus === 'checking' || updateStatus === 'updating'
+                            ? 'animate-spin'
+                            : ''
+                        }`}
+                      />
+                      <span>
+                        {updateStatus === 'checking'
+                          ? 'Checking...'
+                          : updateStatus === 'updating'
+                            ? 'Updating...'
+                            : 'Check for updates'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <PWAInstallButton />
             </div>
           )}
@@ -535,10 +631,16 @@ export function SideMenuDrawer({
                   className="hidden"
                 />
 
-                <p className="mt-2.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  {avatarInput
-                    ? 'Tap photo to view full 1:1 square.'
-                    : 'Tap to add a photo. Stays on this device.'}
+                <p className="mt-2.5 text-balance text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
+                  {avatarInput ? (
+                    'Tap photo to view full 1:1 square.'
+                  ) : (
+                    <>
+                      Tap to add a photo.
+                      <br />
+                      Stays on this device.
+                    </>
+                  )}
                 </p>
                 {avatarInput && (
                   <button
@@ -657,7 +759,7 @@ export function SideMenuDrawer({
                   maxLength={64}
                   className="mt-1.5 min-h-[44px] w-full min-w-0 rounded-2xl border border-zinc-200 bg-zinc-50 px-3 font-mono text-[13px] text-zinc-950 placeholder:font-sans placeholder:text-zinc-400 focus:border-violet-400 focus:outline-none dark:border-white/10 dark:bg-[#141417] dark:text-zinc-50 dark:placeholder:text-zinc-600 sm:min-h-[46px] sm:px-4 sm:text-sm"
                 />
-                <p className="mt-1.5 text-[11px] text-zinc-500">
+                <p className="mt-1.5 text-pretty text-[11px] leading-snug text-zinc-500">
                   Shown on your QR card so friends know where to send it.
                 </p>
               </div>
@@ -686,12 +788,14 @@ export function SideMenuDrawer({
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">
                     <Shield className="h-5 w-5" />
                   </span>
-                  <div>
-                    <p className="font-display text-sm font-bold tracking-tight text-emerald-900 dark:text-emerald-100">
+                  <div className="min-w-0">
+                    <p className="text-balance font-display text-sm font-bold leading-snug tracking-tight text-emerald-900 dark:text-emerald-100">
                       Your data stays on your phone
                     </p>
-                    <p className="mt-1 text-xs leading-relaxed text-emerald-800/80 dark:text-emerald-200/80">
-                      Zero accounts, zero trackers, zero cloud servers. Splitzo runs completely on your device.
+                    <p className="mt-1 text-pretty text-xs leading-relaxed text-emerald-800/80 dark:text-emerald-200/80">
+                      Zero accounts or trackers.
+                      <br />
+                      Runs completely on your device.
                     </p>
                   </div>
                 </div>
@@ -703,11 +807,11 @@ export function SideMenuDrawer({
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-300">
                     <Lock className="h-4 w-4" />
                   </span>
-                  <div>
-                    <h3 className="font-display text-xs font-bold text-zinc-950 dark:text-zinc-50">
+                  <div className="min-w-0">
+                    <h3 className="text-balance font-display text-xs font-bold leading-snug text-zinc-950 dark:text-zinc-50">
                       Saved locally only
                     </h3>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
+                    <p className="mt-0.5 text-pretty text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
                       Your tabs, profile photo, name, gender, DOB, currency, and theme live only in your browser storage.
                     </p>
                   </div>
@@ -717,11 +821,11 @@ export function SideMenuDrawer({
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
                     <Camera className="h-4 w-4" />
                   </span>
-                  <div>
-                    <h3 className="font-display text-xs font-bold text-zinc-950 dark:text-zinc-50">
+                  <div className="min-w-0">
+                    <h3 className="text-balance font-display text-xs font-bold leading-snug text-zinc-950 dark:text-zinc-50">
                       Camera stays private
                     </h3>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
+                    <p className="mt-0.5 text-pretty text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
                       Used only when you open Scan to read a Splitzo QR code live. Nothing is recorded, saved, or uploaded.
                     </p>
                   </div>
@@ -731,11 +835,11 @@ export function SideMenuDrawer({
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-300">
                     <MapPin className="h-4 w-4" />
                   </span>
-                  <div>
-                    <h3 className="font-display text-xs font-bold text-zinc-950 dark:text-zinc-50">
+                  <div className="min-w-0">
+                    <h3 className="text-balance font-display text-xs font-bold leading-snug text-zinc-950 dark:text-zinc-50">
                       Location is optional
                     </h3>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
+                    <p className="mt-0.5 text-pretty text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
                       Only checked when you tap Nearby or type a spot while making a split. Never tracked in the background.
                     </p>
                   </div>
@@ -745,11 +849,11 @@ export function SideMenuDrawer({
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300">
                     <Wallet className="h-4 w-4" />
                   </span>
-                  <div>
-                    <h3 className="font-display text-xs font-bold text-zinc-950 dark:text-zinc-50">
+                  <div className="min-w-0">
+                    <h3 className="text-balance font-display text-xs font-bold leading-snug text-zinc-950 dark:text-zinc-50">
                       No real money handled
                     </h3>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
+                    <p className="mt-0.5 text-pretty text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
                       Splitzo only calculates shares and tracks IOUs. Actual transfers happen outside the app in your bank or wallet.
                     </p>
                   </div>
@@ -798,8 +902,10 @@ export function SideMenuDrawer({
                 <p className="text-xs font-semibold text-rose-900 dark:text-rose-200">
                   Reset local data
                 </p>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-rose-700/85 dark:text-rose-200/75">
-                  Wipes all saved tabs, your profile, and photo from this browser. There is no cloud backup.
+                <p className="mt-0.5 text-pretty text-[11px] leading-relaxed text-rose-700/85 dark:text-rose-200/75">
+                  Wipes all saved tabs, your profile, and photo from this browser.
+                  <br />
+                  There is no cloud backup.
                 </p>
                 {clearedNotice ? (
                   <p className="mt-2.5 flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
@@ -844,9 +950,9 @@ export function SideMenuDrawer({
           )}
 
           {section === 'terms' && (
-            <div className="space-y-5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+            <div className="space-y-4 text-pretty text-xs leading-relaxed text-zinc-600 dark:text-zinc-300 sm:space-y-5">
               <section className="space-y-1.5">
-                <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-zinc-50">
+                <h3 className="text-balance font-display text-sm font-bold leading-snug text-zinc-950 dark:text-zinc-50">
                   1. Acceptance of Terms
                 </h3>
                 <p>
@@ -855,7 +961,7 @@ export function SideMenuDrawer({
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-zinc-50">
+                <h3 className="text-balance font-display text-sm font-bold leading-snug text-zinc-950 dark:text-zinc-50">
                   2. Nature of the Service (No Payment Processing)
                 </h3>
                 <p>Splitzo is an offline-first bill-splitting and IOU tracking tool.</p>
@@ -867,7 +973,7 @@ export function SideMenuDrawer({
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-zinc-50">
+                <h3 className="text-balance font-display text-sm font-bold leading-snug text-zinc-950 dark:text-zinc-50">
                   3. Offline Data &amp; Local Storage
                 </h3>
                 <ul className="list-disc space-y-1 pl-4">
@@ -877,7 +983,7 @@ export function SideMenuDrawer({
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-zinc-50">
+                <h3 className="text-balance font-display text-sm font-bold leading-snug text-zinc-950 dark:text-zinc-50">
                   4. Camera &amp; Location Permissions
                 </h3>
                 <ul className="list-disc space-y-1 pl-4">
@@ -887,7 +993,7 @@ export function SideMenuDrawer({
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-zinc-50">
+                <h3 className="text-balance font-display text-sm font-bold leading-snug text-zinc-950 dark:text-zinc-50">
                   5. User Responsibility &amp; Accuracy
                 </h3>
                 <ul className="list-disc space-y-1 pl-4">
@@ -897,7 +1003,7 @@ export function SideMenuDrawer({
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-zinc-50">
+                <h3 className="text-balance font-display text-sm font-bold leading-snug text-zinc-950 dark:text-zinc-50">
                   6. Intellectual Property
                 </h3>
                 <p>
@@ -906,7 +1012,7 @@ export function SideMenuDrawer({
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-zinc-50">
+                <h3 className="text-balance font-display text-sm font-bold leading-snug text-zinc-950 dark:text-zinc-50">
                   7. No Warranties &amp; Limitation of Liability
                 </h3>
                 <p>
@@ -915,7 +1021,7 @@ export function SideMenuDrawer({
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-zinc-50">
+                <h3 className="text-balance font-display text-sm font-bold leading-snug text-zinc-950 dark:text-zinc-50">
                   8. Changes to These Terms
                 </h3>
                 <p>
@@ -926,18 +1032,20 @@ export function SideMenuDrawer({
           )}
 
           {section === 'manual' && (
-            <div className="space-y-5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+            <div className="space-y-4 text-pretty text-xs leading-relaxed text-zinc-600 dark:text-zinc-300 sm:space-y-5">
               <div className="rounded-2xl border border-violet-300/50 bg-violet-50 p-3.5 dark:border-violet-400/25 dark:bg-violet-500/10">
-                <p className="font-display text-sm font-bold text-violet-900 dark:text-violet-100">
+                <p className="text-balance font-display text-sm font-bold leading-snug text-violet-900 dark:text-violet-100">
                   Splitzo User Manual
                 </p>
-                <p className="mt-0.5 text-xs text-violet-700 dark:text-violet-200/80">
-                  Split the bill in a flash. Even offline.
+                <p className="mt-1 text-xs leading-snug text-violet-700 dark:text-violet-200/80">
+                  Split the bill in a flash.
+                  <br />
+                  Even offline.
                 </p>
               </div>
 
               <section className="space-y-1.5">
-                <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-zinc-50">
+                <h3 className="text-balance font-display text-sm font-bold leading-snug text-zinc-950 dark:text-zinc-50">
                   1. Getting Started (Install as an App)
                 </h3>
                 <p>
@@ -950,65 +1058,84 @@ export function SideMenuDrawer({
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-zinc-50">
+                <h3 className="text-balance font-display text-sm font-bold leading-snug text-zinc-950 dark:text-zinc-50">
                   2. Quick Overview of the 4 Tabs
                 </h3>
                 <ul className="list-disc space-y-1 pl-4">
-                  <li><strong>Home:</strong> Shows your summary cards (Incoming for tabs others owe you, Due for tabs you owe others), quick buttons (Split it and Scan QR), and your list of recent offline tabs.</li>
-                  <li><strong>Split:</strong> Create a new bill, pick the currency, choose the number of people, and generate a scannable QR code.</li>
-                  <li><strong>Scan:</strong> Open your phone camera to scan a friend&apos;s Splitzo QR code and claim your share offline.</li>
-                  <li><strong>QR:</strong> Quickly reopen your active host QR code to share again at the table.</li>
+                  <li><strong>Home:</strong> Shows your summary cards (You&apos;re owed and You owe), live currency switcher chips, quick buttons (Split it and Scan QR), and your filtered list of recent offline tabs.</li>
+                  <li><strong>Split:</strong> Create equal or uneven bills, pick the currency, add named participants, and generate a scannable QR code.</li>
+                  <li><strong>Scan:</strong> Open your phone camera to scan a friend&apos;s Splitzo QR code and claim your exact share offline.</li>
+                  <li><strong>QR:</strong> Reopen your active host QR code, highlight any friend&apos;s share, view Who owes what, and share the receipt.</li>
                 </ul>
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-zinc-50">
-                  3. How to Split a Bill (Host Flow)
+                <h3 className="text-balance font-display text-sm font-bold leading-snug text-zinc-950 dark:text-zinc-50">
+                  3. How to Split a Bill (Equal &amp; Uneven)
                 </h3>
                 <ol className="list-decimal space-y-1 pl-4">
                   <li>Tap Split it (or the Split tab).</li>
-                  <li>Enter the Bill Title (e.g., Dinner at KOBAE) or pick a nearby spot if Google Maps is enabled.</li>
-                  <li>Select your Currency (PKR, USD, EUR, GBP, AED, SAR, and more) using the currency selector next to the amount.</li>
-                  <li>Enter the Total Amount.</li>
-                  <li>Use the + and - buttons to set the Number of People. Splitzo calculates the exact per-person share live.</li>
-                  <li>Enter your Name and optional Raast ID / Wallet Handle / IBAN (saved locally for next time).</li>
-                  <li>Tap Split it to generate your QR card.</li>
-                  <li>Hold your screen up so friends can scan the high-contrast QR card, even in dim lighting.</li>
-                  <li>Tap Share receipt to copy a clean WhatsApp-ready breakdown of the split.</li>
+                  <li>Pick your Currency and enter the Total Amount.</li>
+                  <li>Enter a title (e.g., Dinner at Cheezious), pick a preset, or tap Nearby to choose a spot.</li>
+                  <li>Choose a <strong>Split mode</strong>:
+                    <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                      <li><strong>Equal:</strong> Divide the bill evenly between 2 to 50 people.</li>
+                      <li><strong>Exact:</strong> Type exact amounts for up to 12 friends. Use <strong>Auto-fill</strong> to assign whatever is left.</li>
+                      <li><strong>%:</strong> Split by percentage totaling 100%. Tap <strong>Host 50%</strong> to cover half quickly.</li>
+                      <li><strong>Shares:</strong> Use ratios like 1x, 1.5x, or 2x for couples or bigger orders.</li>
+                    </ul>
+                  </li>
+                  <li>Tap the <strong>crown icon</strong> beside anyone&apos;s name to mark who actually paid the bill.</li>
+                  <li>Feeling playful? Tap <strong>Shuffle</strong> to spin random roulette weights or <strong>Who treats?</strong> to pick one friend to cover the whole tab. Tap <strong>Even</strong> anytime to reset.</li>
+                  <li>Add your Name and optional Raast ID / wallet / IBAN, then tap <strong>Split it</strong> to generate your QR card.</li>
+                  <li>On uneven tabs, tap any friend&apos;s chip above the QR or row in <strong>Who owes what</strong> to highlight their exact amount, then tap <strong>Share receipt</strong> to copy the full breakdown.</li>
                 </ol>
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-zinc-50">
+                <h3 className="text-balance font-display text-sm font-bold leading-snug text-zinc-950 dark:text-zinc-50">
                   4. How to Claim Your Share (Friend Flow)
                 </h3>
                 <ol className="list-decimal space-y-1 pl-4">
                   <li>Tap Scan QR (or the Scan tab) and allow camera access.</li>
                   <li>Point your camera at the host&apos;s Splitzo QR screen. No internet or mobile data is required.</li>
-                  <li>Testing on one device? Use the Demo / Paste Code option inside Scan to paste a QR payload manually.</li>
-                  <li>Your phone vibrates and opens the Splitzo Claimed! card showing your exact share, the host&apos;s name, their copyable Raast ID (if provided), and a fun scanner badge.</li>
-                  <li>Your IOU is saved automatically under Recent on your Home screen.</li>
+                  <li>Testing on one device? Use <strong>Demo / Paste</strong> inside Scan to try sample bills (including <strong>Team Biryani</strong> for uneven splits) or paste a code manually.</li>
+                  <li>Your phone vibrates and opens the <strong>Splitzo Claimed!</strong> card showing your share, the host&apos;s name, their copyable payment ID, and a fun scanner badge.</li>
+                  <li>For uneven QR codes, tap your name under <strong>Who are you?</strong> to save your exact share to Home automatically.</li>
                 </ol>
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-zinc-50">
-                  5. Managing &amp; Settling Tabs
+                <h3 className="text-balance font-display text-sm font-bold leading-snug text-zinc-950 dark:text-zinc-50">
+                  5. Live Currency Conversion
                 </h3>
                 <ul className="list-disc space-y-1 pl-4">
-                  <li>Once a friend pays you (via bank app, Raast, or cash), open Home, find the tab in Recent, and tap Settle.</li>
-                  <li>To remove an old or mistaken entry, tap the trash icon on the tab card.</li>
-                  <li>Switching between Dark and Light mode inside this menu updates immediately and remembers your choice.</li>
+                  <li>Open <strong>Default currency</strong> in this menu to switch currencies anytime. Splitzo converts your open tabs and summary totals using live exchange rates.</li>
+                  <li>Tap the refresh icon in Currency to fetch the latest rates. Offline? Splitzo safely uses your last cached rates or built-in estimates.</li>
+                  <li>When you have tabs in multiple currencies, Home shows quick currency chips at the top so you can switch totals with one tap.</li>
                 </ul>
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-zinc-50">
-                  6. Troubleshooting
+                <h3 className="text-balance font-display text-sm font-bold leading-snug text-zinc-950 dark:text-zinc-50">
+                  6. Managing, Settling &amp; Updating the App
+                </h3>
+                <ul className="list-disc space-y-1 pl-4">
+                  <li>Once a friend pays you (via bank app, Raast, or cash), find the tab on Home and tap <strong>Settle</strong>. Tap <strong>Reopen</strong> anytime to undo.</li>
+                  <li>To remove an old or mistaken entry, tap the trash icon on the tab card.</li>
+                  <li>Switch between <strong>Light</strong> and <strong>Dark</strong> mode inside this menu anytime.</li>
+                  <li>To get the newest version, scroll to <strong>App update</strong> in this menu and tap <strong>Check for updates</strong>. When a release is ready, tap <strong>Update now</strong> to reload with the latest features.</li>
+                </ul>
+              </section>
+
+              <section className="space-y-1.5">
+                <h3 className="text-balance font-display text-sm font-bold leading-snug text-zinc-950 dark:text-zinc-50">
+                  7. Troubleshooting
                 </h3>
                 <ul className="list-disc space-y-1 pl-4">
                   <li><strong>Camera not opening?</strong> Check your browser/phone permissions and allow camera access. Browser camera scanning requires https:// (or localhost).</li>
-                  <li><strong>Currency not changing?</strong> Tap the currency pill inside Split, pick your currency, and confirm it updates both the symbol and the saved tab amount.</li>
+                  <li><strong>Uneven split won&apos;t submit?</strong> Check the balance indicator under the participant list: Exact amounts must match the bill total, and % splits must add up to 100%.</li>
+                  <li><strong>Update not showing?</strong> Make sure you are online when tapping Check for updates. Installed apps check directly against the live service worker.</li>
                   <li><strong>Lost your tabs?</strong> Because Splitzo stores everything offline in localStorage, clearing browser site data removes saved tabs. Back up important receipts by copying the WhatsApp text summary.</li>
                 </ul>
               </section>

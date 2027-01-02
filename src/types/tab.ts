@@ -14,6 +14,22 @@ export interface TabPlace {
   placeId?: string;
 }
 
+export type SplitMode = 'equal' | 'exact' | 'percent' | 'shares';
+
+/**
+ * Compact participant entry for uneven splits encoded in QR codes.
+ */
+export interface SplitParticipant {
+  /** Short display name (e.g. "You", "Ali") */
+  n: string;
+  /** Final amount owed in tab currency */
+  v: number;
+  /** Optional percentage or share multiplier */
+  w?: number;
+  /** True for the host who paid the bill */
+  host?: boolean;
+}
+
 /**
  * Compact JSON payload encoded directly inside the Splitzo QR code.
  * Short keys keep QR codes low-density and fast to scan in dim rooms.
@@ -25,12 +41,16 @@ export interface SplitzoQRPayload {
   t: string;
   /** Total amount */
   a: number;
-  /** Number of people (equal split) */
+  /** Number of people */
   p: number;
-  /** Per-person share amount */
+  /** Per-person share (or average fallback for uneven splits) */
   s: number;
   /** ISO currency code (e.g. "PKR", "USD") */
   c: CurrencyCode;
+  /** Optional split mode (omitted when equal) */
+  m?: SplitMode;
+  /** Optional per-person breakdown (omitted when equal) */
+  sp?: SplitParticipant[];
   /** Optional host Raast ID, wallet handle, or IBAN */
   r?: string;
   /** Optional venue/place display name */
@@ -56,6 +76,7 @@ export interface SplitzoTab extends SplitzoQRPayload {
   settledAt?: number;
   claimBadge?: ClaimBadge;
   place?: TabPlace;
+  claimedAs?: string;
 }
 
 export type GenderOption =
@@ -121,6 +142,32 @@ export function generateTabId(): string {
   return `spz_${timePart}${randPart}`;
 }
 
+const VALID_SPLIT_MODES = new Set<SplitMode>(['equal', 'exact', 'percent', 'shares']);
+
+export function sanitizeParticipants(raw: unknown): SplitParticipant[] | undefined {
+  if (!Array.isArray(raw) || raw.length < 2 || raw.length > 16) return undefined;
+  const parsed: SplitParticipant[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') return undefined;
+    const rec = item as Record<string, unknown>;
+    const n = typeof rec.n === 'string' ? rec.n.trim().slice(0, 20) : '';
+    const v = typeof rec.v === 'number' ? rec.v : Number(rec.v);
+    if (!n || !Number.isFinite(v) || v < 0 || v > 50_000_000) return undefined;
+    const entry: SplitParticipant = {
+      n,
+      v: Math.round(v),
+    };
+    if (typeof rec.w === 'number' && Number.isFinite(rec.w) && rec.w >= 0 && rec.w <= 1000) {
+      entry.w = Math.round(rec.w * 10) / 10;
+    }
+    if (rec.host === true) {
+      entry.host = true;
+    }
+    parsed.push(entry);
+  }
+  return parsed.length >= 2 ? parsed : undefined;
+}
+
 /**
  * Converts a tab into the compact QR JSON string.
  */
@@ -135,6 +182,17 @@ export function serializeQRPayload(tab: SplitzoQRPayload): string {
     h: tab.h,
     ts: tab.ts,
   };
+  if (tab.m && tab.m !== 'equal' && tab.sp && tab.sp.length >= 2) {
+    payload.m = tab.m;
+    payload.sp = tab.sp.map((part) => {
+      const clean: SplitParticipant = {n: part.n.slice(0, 20), v: Math.round(part.v)};
+      if (part.w !== undefined && Number.isFinite(part.w)) {
+        clean.w = Math.round(part.w * 10) / 10;
+      }
+      if (part.host) clean.host = true;
+      return clean;
+    });
+  }
   if (tab.r && tab.r.trim().length > 0) {
     payload.r = tab.r.trim();
   }
@@ -151,7 +209,7 @@ export function serializeQRPayload(tab: SplitzoQRPayload): string {
 export function parseQRPayload(raw: string): SplitzoQRPayload | null {
   try {
     const trimmed = raw.trim();
-    if (!trimmed.startsWith('{') || trimmed.length > 1200) {
+    if (!trimmed.startsWith('{') || trimmed.length > 2400) {
       return null;
     }
     const data = JSON.parse(trimmed) as Record<string, unknown>;
@@ -173,7 +231,15 @@ export function parseQRPayload(raw: string): SplitzoQRPayload | null {
     if (!id || !t || !h) return null;
     if (!Number.isFinite(a) || a <= 0 || a > 50_000_000) return null;
     if (!Number.isFinite(p) || !Number.isInteger(p) || p < 2 || p > 100) return null;
-    if (!Number.isFinite(s) || s <= 0 || s > a) return null;
+    if (!Number.isFinite(s) || s < 0 || s > a) return null;
+
+    const rawMode = typeof data.m === 'string' ? (data.m as SplitMode) : undefined;
+    const sp = sanitizeParticipants(data.sp);
+    const m = rawMode && VALID_SPLIT_MODES.has(rawMode) && rawMode !== 'equal' && sp
+      ? rawMode
+      : undefined;
+
+    if (!m && s <= 0) return null;
 
     // Accept either seconds or milliseconds Unix timestamps
     const nowSec = Math.floor(Date.now() / 1000);
@@ -191,6 +257,7 @@ export function parseQRPayload(raw: string): SplitzoQRPayload | null {
       p,
       s: Math.round(s),
       c,
+      ...(m && sp ? {m, sp} : {}),
       ...(r ? {r} : {}),
       ...(pn ? {pn} : {}),
       h,
@@ -241,7 +308,15 @@ export function formatTabDate(tsSeconds: number): string {
 /**
  * Computes the net amount still owed to the host for a hosted tab (excluding host share).
  */
-export function getHostOwedAmount(tab: Pick<SplitzoQRPayload, 'a' | 's' | 'p'>): number {
+export function getHostOwedAmount(
+  tab: Pick<SplitzoQRPayload, 'a' | 's' | 'p' | 'sp'>
+): number {
+  if (tab.sp && tab.sp.length >= 2) {
+    return Math.max(
+      0,
+      tab.sp.reduce((sum, part) => (part.host ? sum : sum + Math.max(0, part.v)), 0)
+    );
+  }
   return Math.max(0, tab.s * (tab.p - 1));
 }
 
@@ -253,9 +328,24 @@ export function buildReceiptText(tab: SplitzoTab): string {
   const lines = [
     `*${tab.t}* • Splitzo Receipt ⚡`,
     `Total: *${formatCurrency(tab.a, code)}* (${code})`,
-    `Split: ${tab.p} ways, *${formatCurrency(tab.s, code)}* each`,
-    `Paid by: ${tab.h}`,
   ];
+  if (tab.sp && tab.sp.length >= 2) {
+    const modeName = tab.m === 'percent' ? 'Percent' : tab.m === 'shares' ? 'Shares' : 'Exact';
+    lines.push(`Split: ${tab.p} ways (${modeName})`);
+    for (const part of tab.sp) {
+      const tag = part.host ? ' (paid)' : '';
+      const weightNote =
+        tab.m === 'percent' && part.w !== undefined
+          ? ` (${part.w}%)`
+          : tab.m === 'shares' && part.w !== undefined
+            ? ` (${part.w}x)`
+            : '';
+      lines.push(`- ${part.n}${tag}: *${formatCurrency(part.v, code)}*${weightNote}`);
+    }
+  } else {
+    lines.push(`Split: ${tab.p} ways, *${formatCurrency(tab.s, code)}* each`);
+  }
+  lines.push(`Paid by: ${tab.h}`);
   if (tab.place?.name) {
     lines.push(
       `Spot: ${tab.place.name}${tab.place.address ? `, ${tab.place.address}` : ''}`

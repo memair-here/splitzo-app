@@ -10,9 +10,10 @@ import {
   Share2,
 } from 'lucide-react';
 import {QRCodeSVG} from 'qrcode.react';
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {type CurrencyCode, formatCurrency, getCurrency} from '../lib/currencies';
 import {convertAmount} from '../lib/exchangeRates';
+import {getSplitModeLabel} from '../lib/splitMath';
 import {copyToClipboard} from '../lib/storage';
 import {
   type SplitzoTab,
@@ -44,6 +45,11 @@ export function HostQRView({
   const [copiedRaast, setCopiedRaast] = useState(false);
   const [copiedReceipt, setCopiedReceipt] = useState(false);
   const [copiedPayload, setCopiedPayload] = useState(false);
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    setSelectedIdx(null);
+  }, [tab?.id]);
 
   const payloadJson = useMemo(() => (tab ? serializeQRPayload(tab) : ''), [tab]);
   const receiptText = useMemo(() => (tab ? buildReceiptText(tab) : ''), [tab]);
@@ -97,6 +103,10 @@ export function HostQRView({
 
   const currencyMeta = getCurrency(tab.c);
   const isSettled = tab.status === 'settled';
+  const isUneven = Boolean(tab.sp && tab.sp.length >= 2 && tab.m && tab.m !== 'equal');
+  const selectedPart =
+    isUneven && selectedIdx !== null && tab.sp?.[selectedIdx] ? tab.sp[selectedIdx] : null;
+  const highlightedAmount = selectedPart ? selectedPart.v : tab.s;
 
   const handleCopyRaast = async () => {
     if (!tab.r) return;
@@ -167,10 +177,51 @@ export function HostQRView({
           </div>
         </header>
 
-        <div className="mt-6 grid grid-cols-1 items-center gap-8 lg:mt-10 lg:grid-cols-12 lg:gap-12">
+        <div className="mt-4 grid grid-cols-1 items-center gap-5 sm:mt-6 sm:gap-8 lg:mt-10 lg:grid-cols-12 lg:gap-12">
           {/* Crisp bright white QR card */}
           <div className="flex flex-col items-center lg:col-span-6">
-            <div className="relative flex items-center justify-center p-4">
+            {isUneven && tab.sp && (
+              <div
+                className="mb-1.5 flex w-full max-w-[360px] flex-nowrap items-center justify-start gap-1.5 overflow-x-auto no-scrollbar px-1 sm:justify-center"
+                role="tablist"
+                aria-label="Highlight participant share"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={selectedIdx === null}
+                  onClick={() => setSelectedIdx(null)}
+                  className={`inline-flex min-h-[28px] shrink-0 items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-all active:scale-95 whitespace-nowrap sm:min-h-[30px] sm:py-1 ${
+                    selectedIdx === null
+                      ? 'border-violet-500 bg-[#8B5CF6] text-white shadow-sm'
+                      : 'border-zinc-200 bg-white text-zinc-600 hover:border-violet-400/50 dark:border-white/10 dark:bg-[#111113] dark:text-zinc-300'
+                  }`}
+                >
+                  All
+                </button>
+                {tab.sp.map((part, idx) => {
+                  const isActive = selectedIdx === idx;
+                  return (
+                    <button
+                      key={`${part.n}_${idx}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setSelectedIdx(idx)}
+                      className={`inline-flex min-h-[28px] max-w-[110px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-all active:scale-95 whitespace-nowrap sm:min-h-[30px] sm:py-1 ${
+                        isActive
+                          ? 'border-violet-500 bg-[#8B5CF6] text-white shadow-sm'
+                          : 'border-zinc-200 bg-white text-zinc-600 hover:border-violet-400/50 dark:border-white/10 dark:bg-[#111113] dark:text-zinc-300'
+                      }`}
+                    >
+                      <span className="truncate">{part.n}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="relative flex items-center justify-center p-3 sm:p-4">
               <div
                 aria-hidden="true"
                 className="animate-splitzo-ring pointer-events-none absolute inset-1 rounded-[2.5rem] border-2 border-[#8B5CF6]/70"
@@ -187,7 +238,7 @@ export function HostQRView({
                   </span>
                   <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-zinc-500 tabular-nums">
                     <span aria-hidden="true">{currencyMeta.flag}</span>
-                    {tab.c} · {tab.p}x
+                    {tab.c} · {isUneven ? getSplitModeLabel(tab.m) : `${tab.p}x`}
                   </span>
                 </div>
 
@@ -206,32 +257,41 @@ export function HostQRView({
 
                 <div className="mt-3 border-t border-zinc-200 pt-3 text-center">
                   <p className="font-mono text-2xl font-bold tracking-tight text-zinc-950 tabular-nums">
-                    {formatCurrency(tab.s, tab.c)}
+                    {formatCurrency(highlightedAmount, tab.c)}
                   </p>
                   {tab.c !== activeCurrency && (
                     <p className="mt-0.5 font-mono text-xs font-semibold text-violet-600 tabular-nums">
-                      ≈ {formatCurrency(Math.round(convertAmount(tab.s, tab.c, activeCurrency, rates)), activeCurrency)}
+                      ≈ {formatCurrency(Math.round(convertAmount(highlightedAmount, tab.c, activeCurrency, rates)), activeCurrency)}
                     </p>
                   )}
                   <p className="mt-0.5 text-xs font-medium text-zinc-500">
-                    each · pay {tab.h}
+                    {selectedPart
+                      ? selectedPart.host
+                        ? `${selectedPart.n}'s share (paid bill)`
+                        : `${selectedPart.n} pays ${tab.h}`
+                      : isUneven
+                        ? `uneven split · pay ${tab.h}`
+                        : `each · pay ${tab.h}`}
                   </p>
                 </div>
               </div>
             </div>
             <p className="mt-2 text-center text-xs text-zinc-500">
-              Scan to claim. Works with zero bars.
+              {isUneven
+                ? 'Friends scan and tap their name to claim.'
+                : 'Scan to claim. Works with zero bars.'}
             </p>
           </div>
 
           {/* Minimal receipt summary & actions */}
-          <div className="space-y-4 lg:col-span-6">
-            <div className="rounded-3xl border border-zinc-200 bg-white/90 p-5 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-[#111113]/90 dark:shadow-none sm:p-6">
+          <div className="space-y-3 sm:space-y-4 lg:col-span-6">
+            <div className="rounded-3xl border border-zinc-200 bg-white/90 p-4 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-[#111113]/90 dark:shadow-none sm:p-6">
               <h1 className="font-display text-2xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
                 {tab.t}
               </h1>
               <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                 {tab.h} · {formatTabDate(tab.ts)} · {tab.c}
+                {isUneven ? ` · ${getSplitModeLabel(tab.m)}` : ''}
               </p>
 
               {(tab.place?.name || tab.pn) && (
@@ -270,6 +330,62 @@ export function HostQRView({
                   )}
                 </div>
               </dl>
+
+              {isUneven && tab.sp && (
+                <div className="mt-4 border-t border-zinc-200/80 pt-4 dark:border-white/[0.08]">
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                    Who owes what
+                  </p>
+                  <ul className="space-y-1.5">
+                    {tab.sp.map((part, idx) => {
+                      const isActive = selectedIdx === idx;
+                      const weightLabel =
+                        tab.m === 'percent' && part.w !== undefined
+                          ? `${part.w}%`
+                          : tab.m === 'shares' && part.w !== undefined
+                            ? `${part.w}x`
+                            : null;
+                      return (
+                        <li key={`${part.n}_${idx}`}>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedIdx(isActive ? null : idx)}
+                            className={`flex w-full items-center justify-between gap-2 rounded-2xl border px-3 py-2 text-left transition-all active:scale-[0.99] ${
+                              isActive
+                                ? 'border-violet-400/60 bg-violet-500/12 dark:border-violet-400/45 dark:bg-violet-500/15'
+                                : 'border-zinc-200/80 bg-zinc-50 hover:border-zinc-300 dark:border-white/[0.06] dark:bg-[#09090B]/70 dark:hover:border-white/15'
+                            }`}
+                          >
+                            <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                              <span className="truncate">{part.n}</span>
+                              {part.host && (
+                                <span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                  Paid
+                                </span>
+                              )}
+                              {weightLabel && (
+                                <span className="shrink-0 font-mono text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
+                                  {weightLabel}
+                                </span>
+                              )}
+                            </span>
+                            <span className="shrink-0 text-right">
+                              <span className="block font-mono text-xs font-bold text-zinc-950 tabular-nums dark:text-zinc-50">
+                                {formatCurrency(part.v, tab.c)}
+                              </span>
+                              {tab.c !== activeCurrency && (
+                                <span className="block font-mono text-[10px] text-violet-600 tabular-nums dark:text-violet-300">
+                                  ≈ {formatCurrency(Math.round(convertAmount(part.v, tab.c, activeCurrency, rates)), activeCurrency)}
+                                </span>
+                              )}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
 
               {tab.r && (
                 <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-white/[0.08] dark:bg-[#09090B]/70">

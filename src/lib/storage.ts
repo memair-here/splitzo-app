@@ -3,7 +3,13 @@ import {
   DEFAULT_CURRENCY,
   normalizeCurrency,
 } from './currencies';
-import type {HostProfile, SplitzoTab, TabPlace} from '../types/tab';
+import {
+  type HostProfile,
+  type SplitMode,
+  type SplitzoTab,
+  type TabPlace,
+  sanitizeParticipants,
+} from '../types/tab';
 
 export type AppTheme = 'dark' | 'light';
 
@@ -74,9 +80,20 @@ export function loadTabs(): SplitzoTab[] {
     })
     .map((item) => {
       const place = normalizePlace(item.place);
+      const sp = sanitizeParticipants(item.sp);
+      const validMode: SplitMode | undefined =
+        sp && (item.m === 'exact' || item.m === 'percent' || item.m === 'shares')
+          ? item.m
+          : undefined;
+      const claimedAs =
+        typeof item.claimedAs === 'string' && item.claimedAs.trim()
+          ? item.claimedAs.trim().slice(0, 20)
+          : undefined;
       return {
         ...item,
         c: normalizeCurrency(item.c),
+        ...(validMode && sp ? {m: validMode, sp} : {m: undefined, sp: undefined}),
+        ...(claimedAs ? {claimedAs} : {}),
         ...(place ? {place} : {}),
       };
     })
