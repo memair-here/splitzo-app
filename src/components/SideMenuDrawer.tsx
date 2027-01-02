@@ -1116,7 +1116,7 @@ export function SideMenuDrawer({
                   <li><strong>Home:</strong> Shows your summary cards (You&apos;re owed and You owe), live currency switcher chips, quick buttons (Split it and Scan QR), and compact recent tab cards with Total, Each/Split, and Your share (plus an expandable Shares view for uneven tabs).</li>
                   <li><strong>Split:</strong> Create equal or uneven bills, pick the currency, add named participants, and generate a scannable QR code.</li>
                   <li><strong>Scan:</strong> Open your phone camera to scan a friend&apos;s Splitzo QR code and claim your exact share offline.</li>
-                  <li><strong>QR:</strong> Reopen your active host QR code, highlight any friend&apos;s share, view Who owes what, and share the receipt.</li>
+                  <li><strong>QR:</strong> Browse and switch between all your unsettled host QR codes, highlight any friend&apos;s share, view Who owes what, and share receipts.</li>
                 </ul>
               </section>
 

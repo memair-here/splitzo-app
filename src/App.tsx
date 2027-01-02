@@ -67,13 +67,23 @@ export default function App() {
     window.scrollTo({top: 0, behavior: 'instant' as ScrollBehavior});
   }, [view]);
 
+  const unsettledHostTabs = useMemo(
+    () => tabs.filter((t) => t.role === 'host' && t.status === 'pending'),
+    [tabs]
+  );
+
+  const hasAnyHostTabs = useMemo(
+    () => tabs.some((t) => t.role === 'host'),
+    [tabs]
+  );
+
   const activeQRTab = useMemo(() => {
     if (activeQRTabId) {
       const match = tabs.find((t) => t.id === activeQRTabId);
       if (match) return match;
     }
-    return tabs.find((t) => t.role === 'host') ?? null;
-  }, [tabs, activeQRTabId]);
+    return unsettledHostTabs[0] ?? null;
+  }, [tabs, activeQRTabId, unsettledHostTabs]);
 
   const pendingCount = useMemo(
     () => tabs.filter((t) => t.status === 'pending').length,
@@ -204,12 +214,31 @@ export default function App() {
     setView('host-qr');
   }, []);
 
+  const handleSelectQRTab = useCallback((id: string) => {
+    setActiveQRTabId(id);
+  }, []);
+
+  const handleNavigate = useCallback(
+    (nextView: AppView) => {
+      if (nextView === 'host-qr') {
+        const currentIsPendingHost =
+          activeQRTabId !== null &&
+          unsettledHostTabs.some((t) => t.id === activeQRTabId);
+        if (!currentIsPendingHost) {
+          setActiveQRTabId(unsettledHostTabs[0]?.id ?? null);
+        }
+      }
+      setView(nextView);
+    },
+    [activeQRTabId, unsettledHostTabs]
+  );
+
   return (
     <div className="min-h-dvh bg-zinc-100 text-zinc-900 dark:bg-[#09090B] dark:text-zinc-50">
       <BottomNav
         activeView={view}
-        onNavigate={setView}
-        hasActiveQR={activeQRTab !== null}
+        onNavigate={handleNavigate}
+        hasActiveQR={unsettledHostTabs.length > 0}
         isOnline={isOnline}
         pendingCount={pendingCount}
         onOpenMenu={handleOpenMenu}
@@ -249,8 +278,11 @@ export default function App() {
           {view === 'host-qr' && (
             <HostQRView
               tab={activeQRTab}
+              pendingTabs={unsettledHostTabs}
+              hasAnyHostTabs={hasAnyHostTabs}
               activeCurrency={currency}
               rates={fx.rates}
+              onSelectTab={handleSelectQRTab}
               onBack={() => setView('home')}
               onCreateNew={() => handleOpenCreate()}
               onToggleSettled={handleToggleSettled}

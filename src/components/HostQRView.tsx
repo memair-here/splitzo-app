@@ -2,6 +2,8 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   MapPin,
   Menu,
@@ -26,8 +28,11 @@ import {
 
 interface HostQRViewProps {
   tab: SplitzoTab | null;
+  pendingTabs: SplitzoTab[];
+  hasAnyHostTabs: boolean;
   activeCurrency: CurrencyCode;
   rates: Record<CurrencyCode, number>;
+  onSelectTab: (id: string) => void;
   onBack: () => void;
   onCreateNew: () => void;
   onToggleSettled: (id: string) => void;
@@ -36,8 +41,11 @@ interface HostQRViewProps {
 
 export function HostQRView({
   tab,
+  pendingTabs,
+  hasAnyHostTabs,
   activeCurrency,
   rates,
+  onSelectTab,
   onBack,
   onCreateNew,
   onToggleSettled,
@@ -82,21 +90,42 @@ export function HostQRView({
             <QrCode className="h-8 w-8" />
           </div>
           <h1 className="mt-5 font-display text-3xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
-            No QR yet
+            {hasAnyHostTabs ? 'All settled' : 'No QR yet'}
           </h1>
           <p className="mt-2 max-w-[270px] text-balance text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
-            Spin up a split to flash your code.
-            <br />
-            Zero bars needed.
+            {hasAnyHostTabs ? (
+              <>
+                No unsettled QR codes right now.
+                <br />
+                Open any past tab from Home.
+              </>
+            ) : (
+              <>
+                Spin up a split to flash your code.
+                <br />
+                Zero bars needed.
+              </>
+            )}
           </p>
-          <button
-            type="button"
-            onClick={onCreateNew}
-            className="mt-7 inline-flex min-h-[50px] items-center gap-2 rounded-full bg-[#8B5CF6] px-7 py-3 text-sm font-semibold tracking-tight text-white shadow-[0_0_24px_-6px_rgba(139,92,246,0.75)] transition-all hover:bg-violet-500 active:scale-95"
-          >
-            <Plus className="h-4 w-4" strokeWidth={2.6} />
-            <span>Split it</span>
-          </button>
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={onCreateNew}
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[#8B5CF6] px-6 py-2.5 text-sm font-semibold tracking-tight text-white shadow-[0_0_24px_-6px_rgba(139,92,246,0.75)] transition-all hover:bg-violet-500 active:scale-95"
+            >
+              <Plus className="h-4 w-4" strokeWidth={2.6} />
+              <span>Split it</span>
+            </button>
+            {hasAnyHostTabs && (
+              <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-zinc-200 bg-white px-5 py-2.5 text-sm font-semibold tracking-tight text-zinc-800 transition-all hover:bg-zinc-50 active:scale-95 dark:border-white/10 dark:bg-[#111113] dark:text-zinc-200 dark:hover:bg-white/[0.06]"
+              >
+                <span>View tabs</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -181,7 +210,100 @@ export function HostQRView({
           </div>
         </header>
 
-        <div className="mt-4 grid grid-cols-1 items-center gap-5 sm:mt-6 sm:gap-8 lg:mt-10 lg:grid-cols-12 lg:gap-12">
+        {pendingTabs.length > 0 && (pendingTabs.length > 1 || isSettled) && (() => {
+          const activePendingIdx = pendingTabs.findIndex((item) => item.id === tab.id);
+          const showArrows = pendingTabs.length > 1;
+          const handleStep = (delta: number) => {
+            if (pendingTabs.length === 0) return;
+            if (activePendingIdx < 0) {
+              onSelectTab(pendingTabs[0].id);
+              return;
+            }
+            const nextIdx = (activePendingIdx + delta + pendingTabs.length) % pendingTabs.length;
+            onSelectTab(pendingTabs[nextIdx].id);
+          };
+
+          return (
+            <section
+              aria-label="Unsettled QR codes"
+              className="mt-3 rounded-2xl border border-zinc-200/90 bg-white/85 p-2.5 backdrop-blur-md dark:border-white/10 dark:bg-[#111113]/85 sm:mt-4 sm:p-3"
+            >
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <p className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
+                  Unsettled QRs
+                  <span className="ml-1.5 font-mono text-zinc-400 tabular-nums dark:text-zinc-500">
+                    {activePendingIdx >= 0
+                      ? `${activePendingIdx + 1}/${pendingTabs.length}`
+                      : `(${pendingTabs.length})`}
+                  </span>
+                </p>
+                {showArrows && (
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleStep(-1)}
+                      aria-label="Previous unsettled QR"
+                      className="flex h-7 w-7 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-600 transition-all hover:border-violet-400/50 hover:text-zinc-950 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:text-zinc-50"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleStep(1)}
+                      aria-label="Next unsettled QR"
+                      className="flex h-7 w-7 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-600 transition-all hover:border-violet-400/50 hover:text-zinc-950 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:text-zinc-50"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div
+                role="tablist"
+                aria-label="Switch unsettled QR code"
+                className="mt-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+              >
+                {pendingTabs.map((item) => {
+                  const isCurrent = item.id === tab.id;
+                  const itemCat = getCategoryMeta(
+                    resolveTabCategory(item.k, item.t, item.place?.name ?? item.pn)
+                  );
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isCurrent}
+                      onClick={() => onSelectTab(item.id)}
+                      className={`inline-flex min-h-[34px] max-w-[210px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-all active:scale-95 ${
+                        isCurrent
+                          ? 'border-violet-500 bg-[#8B5CF6] text-white shadow-sm'
+                          : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-violet-400/50 hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:text-zinc-50'
+                      }`}
+                    >
+                      <span aria-hidden="true" className="text-xs leading-none">
+                        {itemCat.emoji}
+                      </span>
+                      <span className="normal-case truncate">{item.t}</span>
+                      <span
+                        className={`shrink-0 font-mono text-[11px] tabular-nums ${
+                          isCurrent
+                            ? 'text-violet-100'
+                            : 'text-emerald-600 dark:text-emerald-400'
+                        }`}
+                      >
+                        {formatCurrency(getHostOwedAmount(item), item.c)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()}
+
+        <div className="mt-4 grid grid-cols-1 items-center gap-5 sm:mt-6 sm:gap-8 lg:mt-8 lg:grid-cols-12 lg:gap-12">
           {/* Crisp bright white QR card */}
           <div className="flex flex-col items-center lg:col-span-6">
             {isUneven && tab.sp && (
