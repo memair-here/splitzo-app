@@ -98,34 +98,34 @@ export type AppView = 'home' | 'create' | 'host-qr' | 'scan';
 
 export const CLAIM_BADGES: ClaimBadge[] = [
   {
-    title: 'Speed Demon',
-    emoji: '🏆',
-    line: 'Zero guilt. Pick the dessert next time.',
-  },
-  {
-    title: 'First Tapper',
+    title: 'Quick Scan',
     emoji: '⚡',
-    line: 'Fastest scan at the table tonight.',
+    line: 'Locked in fast. Zero bars needed.',
   },
   {
-    title: 'Table MVP',
+    title: 'Square & Fair',
+    emoji: '🤝',
+    line: 'Your exact share is saved.',
+  },
+  {
+    title: 'On The Record',
+    emoji: '✅',
+    line: 'Saved offline in your tabs.',
+  },
+  {
+    title: 'Tab Claimed',
     emoji: '🎯',
-    line: 'Never leaves the host chasing a tab.',
+    line: 'Ready to settle whenever you are.',
   },
   {
-    title: 'Dead-Zone Ninja',
-    emoji: '🥷',
-    line: 'Zero bars, zero excuses, locked in.',
+    title: 'Offline Ready',
+    emoji: '📶',
+    line: 'Claimed with zero signal.',
   },
   {
-    title: 'Split Royalty',
-    emoji: '👑',
-    line: 'Keeping the group chat peaceful since day one.',
-  },
-  {
-    title: 'Chai Sponsor',
-    emoji: '☕',
-    line: 'Claimed before the waiter turned around.',
+    title: 'Zero Drama',
+    emoji: '✨',
+    line: 'Split cleanly, no guesswork.',
   },
 ];
 

@@ -89,11 +89,28 @@ export function loadTabs(): SplitzoTab[] {
         typeof item.claimedAs === 'string' && item.claimedAs.trim()
           ? item.claimedAs.trim().slice(0, 20)
           : undefined;
+      const legacyBadgeTitles = new Set([
+        'Chai Sponsor',
+        'Speed Demon',
+        'First Tapper',
+        'Table MVP',
+        'Dead-Zone Ninja',
+        'Split Royalty',
+      ]);
+      const claimBadge =
+        item.claimBadge && legacyBadgeTitles.has(item.claimBadge.title)
+          ? {
+              title: 'On The Record',
+              emoji: '✅',
+              line: 'Saved offline in your tabs.',
+            }
+          : item.claimBadge;
       return {
         ...item,
         c: normalizeCurrency(item.c),
         ...(validMode && sp ? {m: validMode, sp} : {m: undefined, sp: undefined}),
         ...(claimedAs ? {claimedAs} : {}),
+        ...(claimBadge ? {claimBadge} : {}),
         ...(place ? {place} : {}),
       };
     })
