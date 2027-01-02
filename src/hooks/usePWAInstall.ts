@@ -9,6 +9,7 @@ export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
+  const [isIOSSafari, setIsIOSSafari] = useState(false);
 
   useEffect(() => {
     const isStandalone =
@@ -16,8 +17,22 @@ export function usePWAInstall() {
       (window.navigator as unknown as {standalone?: boolean}).standalone === true;
     setIsInstalled(isStandalone);
 
-    const ua = window.navigator.userAgent.toLowerCase();
-    setIsIOS(/iphone|ipad|ipod/.test(ua));
+    const ua = window.navigator.userAgent || '';
+    const uaLower = ua.toLowerCase();
+    // Detect iPhone, iPod, iPad, AND iPadOS 13+ (which reports Macintosh + touch points)
+    const detectedIOS =
+      /iphone|ipad|ipod/.test(uaLower) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    setIsIOS(detectedIOS);
+
+    // On iOS, only Safari supports "Add to Home Screen" as a standalone offline PWA.
+    // Chrome (CriOS), Firefox (FxiOS), Edge (EdgiOS), and in-app browsers (LinkedIn, WhatsApp, FB, IG) cannot install directly.
+    const isNonSafariIOS =
+      /crios|fxios|edgios|opios|fban|fbav|instagram|linkedinapp|whatsapp|twitter|line/i.test(
+        ua
+      );
+    const hasSafari = /safari/i.test(ua);
+    setIsIOSSafari(detectedIOS && hasSafari && !isNonSafariIOS);
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
@@ -54,6 +69,7 @@ export function usePWAInstall() {
     isInstallable: deferredPrompt !== null,
     isInstalled,
     isIOS,
+    isIOSSafari,
     install,
   };
 }
