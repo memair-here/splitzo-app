@@ -7,6 +7,7 @@ import {
   Check,
   ClipboardPaste,
   Copy,
+  MapPin,
   Menu,
   RefreshCw,
   X,
@@ -624,6 +625,14 @@ export function ScanView({
                   );
                 })()}
               </p>
+              {(claimResult.tab.place?.name || claimResult.tab.pn) && (
+                <p className="mt-1 inline-flex max-w-full items-center justify-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <MapPin className="h-3 w-3 shrink-0 text-violet-500 dark:text-violet-400" />
+                  <span className="truncate">
+                    {claimResult.tab.place?.name ?? claimResult.tab.pn}
+                  </span>
+                </p>
+              )}
             </div>
 
             {claimResult.tab.sp &&

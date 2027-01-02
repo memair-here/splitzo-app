@@ -13,7 +13,7 @@ import {
 } from '../lib/currencies';
 
 /**
- * Optional place metadata attached from the Nearby picker.
+ * Optional place metadata added manually by the user.
  */
 export interface TabPlace {
   name: string;

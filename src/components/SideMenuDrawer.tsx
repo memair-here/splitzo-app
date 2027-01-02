@@ -863,7 +863,7 @@ export function SideMenuDrawer({
                       Saved locally only
                     </h3>
                     <p className="mt-0.5 text-pretty text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
-                      Your tabs, profile photo, name, gender, DOB, currency, and theme live only in your browser storage.
+                      Your tabs, profile photo, name, bank/account details, gender, DOB, currency, and theme live only in your browser storage.
                     </p>
                   </div>
                 </div>
@@ -888,10 +888,10 @@ export function SideMenuDrawer({
                   </span>
                   <div className="min-w-0">
                     <h3 className="text-balance font-display text-xs font-bold leading-snug text-zinc-950 dark:text-zinc-50">
-                      Location is optional
+                      No location tracking
                     </h3>
                     <p className="mt-0.5 text-pretty text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
-                      Only checked when you tap Nearby or type a spot while making a split. Never tracked in the background.
+                      Splitzo never asks for GPS or maps access. Any spot name you add is typed manually and saved locally on your device.
                     </p>
                   </div>
                 </div>
@@ -1028,18 +1028,18 @@ export function SideMenuDrawer({
                   3. Offline Data &amp; Local Storage
                 </h3>
                 <ul className="list-disc space-y-1 pl-4">
-                  <li>Splitzo stores your saved tabs, host profile, preferred currency, and theme settings locally on your device using browser localStorage (<code className="font-mono text-[11px]">splitzo_tabs</code>, <code className="font-mono text-[11px]">splitzo_currency</code>, <code className="font-mono text-[11px]">splitzo_theme</code>).</li>
+                  <li>Splitzo stores your saved tabs, host profile, preferred currency, and theme settings locally on your device using browser localStorage (<code className="font-mono text-[11px]">splitzo_tabs</code>, <code className="font-mono text-[11px]">splitzo_host_profile</code>, <code className="font-mono text-[11px]">splitzo_currency</code>, <code className="font-mono text-[11px]">splitzo_theme</code>).</li>
                   <li>Splitzo does not operate a central cloud database and cannot recover deleted or lost data. Clearing your browser cache, uninstalling the PWA, or resetting your device will permanently erase your saved tabs.</li>
                 </ul>
               </section>
 
               <section className="space-y-1.5">
                 <h3 className="text-balance font-display text-sm font-bold leading-snug text-zinc-950 dark:text-zinc-50">
-                  4. Camera &amp; Location Permissions
+                  4. Camera Permission
                 </h3>
                 <ul className="list-disc space-y-1 pl-4">
                   <li><strong>Camera Access:</strong> Splitzo requests camera permission solely to scan QR codes locally on your device using your browser. No photos, videos, or camera feeds are recorded, stored, or uploaded.</li>
-                  <li><strong>Location &amp; Maps (Optional):</strong> If you enable the nearby restaurants/shops picker, location data is used only to display nearby places via Google Maps to help pre-fill bill titles.</li>
+                  <li><strong>No Location Access:</strong> Splitzo does not request GPS location or load external map services. Spot names are entered manually.</li>
                 </ul>
               </section>
 
@@ -1127,7 +1127,9 @@ export function SideMenuDrawer({
                 <ol className="list-decimal space-y-1 pl-4">
                   <li>Tap Split it (or the Split tab).</li>
                   <li>Pick your Currency and enter the Total Amount.</li>
-                  <li>Enter a title (e.g., 01 Dozen Eggs, Uber, Dinner at Cheezious) or tap Nearby. Splitzo auto-picks the <strong>Category</strong> (Grocery, Ride, Chai, Food, Trip, Bills, Shop) or tap any chip to change it. Friends see that exact category and matching badge when scanning.</li>
+                  <li>Enter your custom title under <strong>What&apos;s it for?</strong> (e.g., Dinner at Cheezious, 01 Dozen Eggs, or Uber).</li>
+                  <li><strong>Category</strong> stays on <strong>Auto</strong> by default and detects the matching type (Food, Chai, Grocery, Ride, Trip, Bills, Shop). Tap any chip to override it, or tap <strong>Auto</strong> to switch it to <strong>Other</strong>.</li>
+                  <li>Optionally type a place name under <strong>Spot</strong> (works 100% offline with zero GPS or maps setup needed).</li>
                   <li>Choose a <strong>Split mode</strong>:
                     <ul className="mt-1 list-disc space-y-0.5 pl-4">
                       <li><strong>Equal:</strong> Divide the bill evenly between 2 to 50 people.</li>
@@ -1139,7 +1141,7 @@ export function SideMenuDrawer({
                   <li>Tap the <strong>crown icon</strong> beside anyone&apos;s name to mark who actually paid the bill.</li>
                   <li>Feeling playful? Tap <strong>Shuffle</strong> to spin random roulette weights or <strong>Who treats?</strong> to pick one friend to cover the whole tab. Tap <strong>Even</strong> anytime to reset.</li>
                   <li>Add your Name plus optional <strong>Bank / wallet name</strong> and <strong>IBAN / account / Raast ID</strong>, then tap <strong>Split it</strong> to generate your QR card.</li>
-                  <li>On uneven tabs, tap any friend&apos;s chip above the QR or row in <strong>Who owes what</strong> to highlight their exact amount, then tap <strong>Share receipt</strong> to copy the full breakdown with your bank and account details.</li>
+                  <li>On uneven tabs, tap any friend&apos;s chip above the QR or row in <strong>Who owes what</strong> to highlight their exact amount. On any tab, tap <strong>Share receipt</strong> to copy the full breakdown with your spot, bank, and account details.</li>
                 </ol>
               </section>
 
@@ -1151,7 +1153,7 @@ export function SideMenuDrawer({
                   <li>Tap Scan QR (or the Scan tab) and allow camera access.</li>
                   <li>Point your camera at the host&apos;s Splitzo QR screen. No internet or mobile data is required.</li>
                   <li>Testing on one device? Use <strong>Demo / Paste</strong> inside Scan to try sample bills (including <strong>Team Biryani</strong> for uneven splits) or paste a code manually.</li>
-                  <li>Your phone vibrates and opens the <strong>Splitzo Claimed!</strong> card showing your share, the sender&apos;s name, bank / wallet name, copyable account / ID, and a category-matched badge.</li>
+                  <li>Your phone vibrates and opens the <strong>Splitzo Claimed!</strong> card showing your share, optional spot name, sender&apos;s name, bank / wallet name, copyable account / ID, and a category-matched badge.</li>
                   <li>For uneven QR codes, tap your name under <strong>Who are you?</strong> to save your exact share to Home automatically.</li>
                 </ol>
               </section>

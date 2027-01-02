@@ -14,7 +14,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import {type FormEvent, useCallback, useEffect, useMemo, useState} from 'react';
+import {type FormEvent, useEffect, useMemo, useState} from 'react';
 import {
   TAB_CATEGORIES,
   type TabCategory,
@@ -36,24 +36,17 @@ import {
   makeHostHalfPercents,
   spinRouletteWeights,
 } from '../lib/splitMath';
-import type {AppTheme} from '../lib/storage';
 import {
   type HostProfile,
   type SplitMode,
   type SplitzoTab,
-  type TabPlace,
   generateTabId,
 } from '../types/tab';
 import {CurrencyPicker} from './CurrencyPicker';
-import {NearbyPlacesModal} from './NearbyPlacesModal';
-import {NearbyTitleSuggestions} from './NearbyTitleSuggestions';
 
 interface CreateViewProps {
   hostProfile: HostProfile;
   currency: CurrencyCode;
-  theme: AppTheme;
-  initialPlace?: TabPlace | null;
-  onConsumeInitialPlace?: () => void;
   onCurrencyChange: (code: CurrencyCode) => void;
   onUpdateHostProfile: (profile: HostProfile) => void;
   onCreateTab: (tab: SplitzoTab) => void;
@@ -96,23 +89,15 @@ function makeInitialDrafts(count: number, hostFirstName: string, totalAmount: nu
 export function CreateView({
   hostProfile,
   currency,
-  theme,
-  initialPlace = null,
-  onConsumeInitialPlace,
   onCurrencyChange,
   onUpdateHostProfile,
   onCreateTab,
   onBack,
   onOpenMenu,
 }: CreateViewProps) {
-  const [title, setTitle] = useState(initialPlace?.name ?? '');
-  const [selectedPlace, setSelectedPlace] = useState<TabPlace | null>(
-    initialPlace ?? null
-  );
-  const [spotQuery, setSpotQuery] = useState('');
-  const [category, setCategory] = useState<TabCategory>(() =>
-    detectCategory(initialPlace?.name ?? '')
-  );
+  const [title, setTitle] = useState('');
+  const [spotName, setSpotName] = useState('');
+  const [category, setCategory] = useState<TabCategory>('other');
   const [categoryLocked, setCategoryLocked] = useState(false);
   const [amountInput, setAmountInput] = useState('');
   const [people, setPeople] = useState(4);
@@ -126,44 +111,12 @@ export function CreateView({
   const [bankName, setBankName] = useState(hostProfile.bankName ?? '');
   const [raastId, setRaastId] = useState(hostProfile.raastId);
   const [showDetails, setShowDetails] = useState(!hostProfile.name.trim());
-  const [showNearby, setShowNearby] = useState(false);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const [geoCenter, setGeoCenter] = useState<{lat: number; lng: number} | null>(null);
-  const [geoStatus, setGeoStatus] = useState<'idle' | 'locating' | 'ready' | 'denied'>('idle');
   const [error, setError] = useState<string | null>(null);
-
-  const requestLocation = useCallback(() => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setGeoStatus('denied');
-      return;
-    }
-    setGeoStatus('locating');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setGeoCenter({lat: pos.coords.latitude, lng: pos.coords.longitude});
-        setGeoStatus('ready');
-      },
-      () => {
-        setGeoStatus('denied');
-      },
-      {enableHighAccuracy: false, timeout: 7000, maximumAge: 60_000}
-    );
-  }, []);
-
-  useEffect(() => {
-    if (initialPlace) {
-      setSelectedPlace(initialPlace);
-      setTitle(initialPlace.name);
-      setCategory(detectCategory(initialPlace.name, initialPlace.name));
-      setCategoryLocked(false);
-      onConsumeInitialPlace?.();
-    }
-  }, [initialPlace, onConsumeInitialPlace]);
 
   useEffect(() => {
     if (categoryLocked) return;
-    setCategory(detectCategory(title, selectedPlace?.name));
-  }, [title, selectedPlace?.name, categoryLocked]);
+    setCategory(detectCategory(title, spotName.trim() || undefined));
+  }, [title, spotName, categoryLocked]);
 
   useEffect(() => {
     setHostName(hostProfile.name);
@@ -416,18 +369,6 @@ export function CreateView({
     setFunNote(`${chosenName} treats the whole tab! Tap Even to undo.`);
   };
 
-  const handlePickPlace = (place: TabPlace) => {
-    setSelectedPlace(place);
-    setSpotQuery('');
-    setShowSuggestions(false);
-    if (error) setError(null);
-  };
-
-  const handleOpenSpotMap = () => {
-    setShowSuggestions(false);
-    setShowNearby(true);
-  };
-
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const trimmedTitle = title.trim();
@@ -504,9 +445,7 @@ export function CreateView({
         )
       : Math.max(1, perPerson);
 
-    const finalPlace: TabPlace | null =
-      selectedPlace ??
-      (spotQuery.trim() ? {name: spotQuery.trim().slice(0, 80)} : null);
+    const trimmedSpot = spotName.trim().slice(0, 60);
 
     const newTab: SplitzoTab = {
       id: generateTabId(),
@@ -519,7 +458,7 @@ export function CreateView({
       ...(isUneven && sp ? {m: splitMode, sp} : {}),
       ...(trimmedBank ? {b: trimmedBank} : {}),
       ...(trimmedRaast ? {r: trimmedRaast} : {}),
-      ...(finalPlace ? {pn: finalPlace.name.slice(0, 60), place: finalPlace} : {}),
+      ...(trimmedSpot ? {pn: trimmedSpot, place: {name: trimmedSpot}} : {}),
       h: trimmedHost.slice(0, 50),
       ts: Math.floor(Date.now() / 1000),
       role: 'host',
@@ -532,20 +471,20 @@ export function CreateView({
   return (
     <div className="mx-auto w-full max-w-5xl px-4 pb-28 pt-safe sm:px-6 lg:px-10 lg:py-10">
       <header className="flex items-center justify-between gap-3 pt-2 lg:pt-0">
-        <div className="flex items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
             onClick={onBack}
             aria-label="Back"
-            className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-zinc-600 transition-all hover:bg-zinc-200/70 hover:text-zinc-950 active:scale-95 dark:text-zinc-300 dark:hover:bg-white/[0.06] dark:hover:text-zinc-50 lg:hidden"
+            className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-zinc-600 transition-all hover:bg-zinc-200/70 hover:text-zinc-950 active:scale-95 dark:text-zinc-300 dark:hover:bg-white/[0.06] dark:hover:text-zinc-50 lg:hidden"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
-          <div>
+          <div className="min-w-0">
             <h1 className="font-display text-2xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50 lg:text-4xl">
               New split
             </h1>
-            <p className="whitespace-nowrap text-[11px] text-zinc-500 dark:text-zinc-400 sm:text-sm">
+            <p className="text-[11px] leading-snug text-zinc-500 dark:text-zinc-400 sm:text-sm">
               Quick split. Instant QR. Zero bars needed.
             </p>
           </div>
@@ -633,7 +572,7 @@ export function CreateView({
                     onClick={() => {
                       setTitle('');
                       setCategoryLocked(false);
-                      setCategory(detectCategory('', selectedPlace?.name));
+                      setCategory(detectCategory('', spotName.trim() || undefined));
                     }}
                     aria-label="Clear title"
                     className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-zinc-200/70 hover:text-zinc-700 dark:hover:bg-white/10 dark:hover:text-zinc-200"
@@ -679,7 +618,7 @@ export function CreateView({
                         setCategory('other');
                       } else {
                         setCategoryLocked(false);
-                        setCategory(detectCategory(title, selectedPlace?.name));
+                        setCategory(detectCategory(title, spotName.trim() || undefined));
                       }
                     }}
                     title={
@@ -743,108 +682,39 @@ export function CreateView({
 
               <div className="mt-3 border-t border-zinc-200/70 pt-3 dark:border-white/[0.07]">
                 <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <label
-                      htmlFor="bill-spot"
-                      className="text-[11px] font-semibold tracking-tight text-zinc-500 dark:text-zinc-400"
-                    >
-                      Spot
-                    </label>
-                    <span className="text-[10px] text-zinc-400 dark:text-zinc-600">
-                      Optional
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleOpenSpotMap}
-                    className="inline-flex min-h-[26px] shrink-0 items-center gap-1 rounded-full border border-zinc-200 bg-zinc-100 px-2.5 py-0.5 text-[11px] font-semibold tracking-tight text-zinc-700 transition-all hover:border-violet-400/50 hover:text-violet-700 active:scale-95 whitespace-nowrap dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-300 dark:hover:border-violet-400/40 dark:hover:text-violet-200"
+                  <label
+                    htmlFor="bill-spot"
+                    className="text-[11px] font-semibold tracking-tight text-zinc-500 dark:text-zinc-400"
                   >
-                    <MapPin className="h-3 w-3 shrink-0 text-violet-500 dark:text-violet-400" />
-                    <span>{selectedPlace ? 'Change' : 'Map'}</span>
-                  </button>
+                    Spot
+                  </label>
+                  <span className="text-[10px] text-zinc-400 dark:text-zinc-600">
+                    Optional
+                  </span>
                 </div>
-
-                {selectedPlace ? (
-                  <div className="flex items-center justify-between gap-2 rounded-2xl border border-violet-300/50 bg-violet-50 px-3 py-2 dark:border-violet-400/25 dark:bg-violet-500/10">
+                <div className="flex min-h-[44px] items-center gap-2 rounded-2xl border border-zinc-200 bg-zinc-50 px-3 transition-colors focus-within:border-violet-400 dark:border-white/10 dark:bg-[#09090B]/80 dark:focus-within:border-violet-400/60">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" />
+                  <input
+                    id="bill-spot"
+                    type="text"
+                    value={spotName}
+                    onChange={(e) => setSpotName(e.target.value)}
+                    placeholder="e.g., Cheezious Johar Town"
+                    maxLength={60}
+                    autoComplete="off"
+                    className="min-w-0 flex-1 bg-transparent py-2 text-sm text-zinc-950 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-50 dark:placeholder:text-zinc-600"
+                  />
+                  {spotName.length > 0 && (
                     <button
                       type="button"
-                      onClick={handleOpenSpotMap}
-                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                    >
-                      <MapPin className="h-3.5 w-3.5 shrink-0 text-violet-600 dark:text-violet-400" />
-                      <span className="min-w-0">
-                        <span className="block truncate text-xs font-semibold text-violet-900 dark:text-violet-100">
-                          {selectedPlace.name}
-                        </span>
-                        {selectedPlace.address && (
-                          <span className="block truncate text-[11px] text-violet-700/80 dark:text-violet-200/70">
-                            {selectedPlace.address}
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPlace(null)}
-                      aria-label="Remove spot"
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-violet-600 hover:bg-violet-200/60 dark:text-violet-300 dark:hover:bg-white/10"
+                      onClick={() => setSpotName('')}
+                      aria-label="Clear spot"
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-zinc-200/70 hover:text-zinc-700 dark:hover:bg-white/10 dark:hover:text-zinc-200"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
-                  </div>
-                ) : (
-                  <>
-                    <div className="flex min-h-[44px] items-center gap-2 rounded-2xl border border-zinc-200 bg-zinc-50 px-3 transition-colors focus-within:border-violet-400 dark:border-white/10 dark:bg-[#09090B]/80 dark:focus-within:border-violet-400/60">
-                      <MapPin className="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" />
-                      <input
-                        id="bill-spot"
-                        type="text"
-                        value={spotQuery}
-                        onFocus={() => {
-                          if (geoCenter === null && geoStatus === 'idle') {
-                            requestLocation();
-                          }
-                          setShowSuggestions(true);
-                        }}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setSpotQuery(val);
-                          if (val.trim().length >= 2) {
-                            setShowSuggestions(true);
-                          }
-                        }}
-                        placeholder="Add place or pick on map"
-                        maxLength={80}
-                        autoComplete="off"
-                        className="min-w-0 flex-1 bg-transparent py-2 text-sm text-zinc-950 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-50 dark:placeholder:text-zinc-600"
-                      />
-                      {spotQuery.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSpotQuery('');
-                            setShowSuggestions(false);
-                          }}
-                          aria-label="Clear spot"
-                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-zinc-200/70 hover:text-zinc-700 dark:hover:bg-white/10 dark:hover:text-zinc-200"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </div>
-
-                    <NearbyTitleSuggestions
-                      query={spotQuery}
-                      active={showSuggestions && selectedPlace === null}
-                      center={geoCenter}
-                      geoStatus={geoStatus}
-                      onSelectPlace={handlePickPlace}
-                      onDismiss={() => setShowSuggestions(false)}
-                      onOpenMap={handleOpenSpotMap}
-                      onRequestLocation={requestLocation}
-                    />
-                  </>
-                )}
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -1345,14 +1215,6 @@ export function CreateView({
           </button>
         </div>
       </form>
-
-      <NearbyPlacesModal
-        open={showNearby}
-        onClose={() => setShowNearby(false)}
-        onSelectPlace={handlePickPlace}
-        mode="pick"
-        isDark={theme === 'dark'}
-      />
     </div>
   );
 }

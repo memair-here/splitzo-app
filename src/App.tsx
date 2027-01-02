@@ -23,7 +23,6 @@ import {
   type HostProfile,
   type SplitzoQRPayload,
   type SplitzoTab,
-  type TabPlace,
   pickRandomClaimBadge,
 } from './types/tab';
 
@@ -47,8 +46,6 @@ export default function App() {
   const [theme, setTheme] = useState<AppTheme>(() => loadTheme());
   const [hostProfile, setHostProfile] = useState<HostProfile>(() => loadHostProfile());
   const [activeQRTabId, setActiveQRTabId] = useState<string | null>(null);
-  const [pendingPlace, setPendingPlace] = useState<TabPlace | null>(null);
-  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const isOnline = useOnlineStatus();
   const fx = useExchangeRates(isOnline);
@@ -65,14 +62,6 @@ export default function App() {
     }
     saveTheme(theme);
   }, [theme]);
-
-  useEffect(() => {
-    const handleQuotaExceeded = () => setMapsQuotaExceeded(true);
-    window.addEventListener('gmp-quota-exceeded', handleQuotaExceeded);
-    return () => {
-      window.removeEventListener('gmp-quota-exceeded', handleQuotaExceeded);
-    };
-  }, []);
 
   useEffect(() => {
     window.scrollTo({top: 0, behavior: 'instant' as ScrollBehavior});
@@ -116,17 +105,11 @@ export default function App() {
     setHostProfile({name: '', raastId: ''});
     setCurrency(DEFAULT_CURRENCY);
     setActiveQRTabId(null);
-    setPendingPlace(null);
     setView('home');
   }, []);
 
-  const handleOpenCreate = useCallback((place?: TabPlace) => {
-    setPendingPlace(place ?? null);
+  const handleOpenCreate = useCallback(() => {
     setView('create');
-  }, []);
-
-  const handleConsumePendingPlace = useCallback(() => {
-    setPendingPlace(null);
   }, []);
 
   const handleCreateTab = useCallback((newTab: SplitzoTab) => {
@@ -137,7 +120,6 @@ export default function App() {
     });
     setCurrency(newTab.c);
     saveCurrency(newTab.c);
-    setPendingPlace(null);
     setActiveQRTabId(newTab.id);
     setView('host-qr');
   }, []);
@@ -224,23 +206,6 @@ export default function App() {
 
   return (
     <div className="min-h-dvh bg-zinc-100 text-zinc-900 dark:bg-[#09090B] dark:text-zinc-50">
-      {mapsQuotaExceeded && (
-        <div className="sticky top-0 z-50 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-center text-xs text-amber-900 shadow-sm md:text-sm">
-          <span>
-            Google Maps Platform quota reached. If you are the app owner, visit{' '}
-            <a
-              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-semibold text-amber-950 underline hover:text-amber-800"
-            >
-              maps developer site
-            </a>{' '}
-            for instructions to update your account.
-          </span>
-        </div>
-      )}
-
       <BottomNav
         activeView={view}
         onNavigate={setView}
@@ -273,9 +238,6 @@ export default function App() {
             <CreateView
               hostProfile={hostProfile}
               currency={currency}
-              theme={theme}
-              initialPlace={pendingPlace}
-              onConsumeInitialPlace={handleConsumePendingPlace}
               onCurrencyChange={handleCurrencyChange}
               onUpdateHostProfile={handleUpdateHostProfile}
               onCreateTab={handleCreateTab}
