@@ -3,7 +3,9 @@ import {
   ArrowUpRight,
   Check,
   CheckCircle2,
+  ChevronDown,
   Copy,
+  Crown,
   MapPin,
   Menu,
   Plus,
@@ -72,6 +74,7 @@ export function HomeView({
   const [filter, setFilter] = useState<FilterMode>('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const summary = useMemo(() => {
     let owedToYou = 0;
@@ -394,121 +397,86 @@ export function HomeView({
               </p>
             </div>
           ) : (
-            <ul className="mt-4 space-y-3">
+            <ul className="mt-3 space-y-2.5 sm:mt-4 sm:space-y-3">
               {filteredTabs.map((tab) => {
                 const isHost = tab.role === 'host';
                 const isSettled = tab.status === 'settled';
+                const isUneven = Boolean(tab.m && tab.m !== 'equal');
+                const hasBreakdown = Boolean(tab.sp && tab.sp.length >= 2);
+                const hostPart = tab.sp?.find((part) => part.host);
                 const primaryAmount = isHost ? getHostOwedAmount(tab) : tab.s;
+                const yourShare = isHost
+                  ? isUneven && hostPart
+                    ? hostPart.v
+                    : tab.s
+                  : tab.s;
                 const isConfirmingDelete = confirmDeleteId === tab.id;
                 const isCopied = copiedId === tab.id;
+                const isExpanded = expandedId === tab.id;
+                const spotLabel = tab.place?.name ?? tab.pn;
+                const cat = getCategoryMeta(resolveTabCategory(tab.k, tab.t, spotLabel));
+                const roleLabel = isHost
+                  ? 'Hosted'
+                  : tab.claimedAs
+                    ? `To ${tab.h} (${tab.claimedAs})`
+                    : `To ${tab.h}`;
+                const hasContextRow = Boolean(
+                  spotLabel || (!isHost && (tab.b || tab.r)) || tab.claimBadge
+                );
 
                 return (
                   <li
                     key={tab.id}
-                    className={`rounded-3xl border bg-white/90 p-3.5 shadow-sm backdrop-blur-xl transition-all dark:bg-[#111113]/90 dark:shadow-none sm:p-5 ${
+                    className={`rounded-2xl border bg-white/95 p-3 shadow-sm backdrop-blur-xl transition-all dark:bg-[#111113]/90 dark:shadow-none sm:rounded-3xl sm:p-4 ${
                       isSettled
                         ? 'border-zinc-200/70 opacity-75 dark:border-white/[0.06]'
                         : 'border-zinc-200 hover:border-zinc-300 dark:border-white/10 dark:hover:border-white/20'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          {isHost ? (
-                            <button
-                              type="button"
-                              onClick={() => onOpenHostQR(tab)}
-                              className="truncate text-left font-display text-base font-bold tracking-tight text-zinc-950 transition-colors hover:text-violet-600 dark:text-zinc-50 dark:hover:text-violet-300"
-                            >
-                              {tab.t}
-                            </button>
-                          ) : (
-                            <h3 className="truncate font-display text-base font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
-                              {tab.t}
-                            </h3>
-                          )}
-                          <span
-                            className={`text-[11px] font-semibold tracking-tight ${
-                              isSettled
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-amber-600 dark:text-amber-400'
-                            }`}
-                          >
-                            {isSettled ? 'Settled' : 'Pending'}
-                          </span>
-                        </div>
-
-                        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                          {(() => {
-                            const cat = getCategoryMeta(
-                              resolveTabCategory(tab.k, tab.t, tab.place?.name ?? tab.pn)
-                            );
-                            return (
-                              <>
-                                <span>
-                                  <span aria-hidden="true">{cat.emoji}</span> {cat.label}
-                                </span>
-                                <span aria-hidden="true">·</span>
-                              </>
-                            );
-                          })()}
-                          <span>
-                            {isHost
-                              ? 'Hosted'
-                              : tab.claimedAs
-                                ? `To ${tab.h} as ${tab.claimedAs}`
-                                : `To ${tab.h}`}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span>{tab.p} ways</span>
-                          {tab.m && tab.m !== 'equal' && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="font-medium text-violet-600 dark:text-violet-300">
-                                {getSplitModeLabel(tab.m)}
-                              </span>
-                            </>
-                          )}
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono text-[11px] text-zinc-400 dark:text-zinc-500">
-                            {tab.c}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span>{formatTabDate(tab.ts)}</span>
-                        </div>
-
-                        {(tab.place?.name || tab.pn) && (
-                          <p className="mt-1.5 flex items-center gap-1 truncate text-xs text-zinc-500 dark:text-zinc-400">
-                            <MapPin className="h-3 w-3 shrink-0 text-violet-500 dark:text-violet-400" />
-                            <span className="truncate">
-                              {tab.place?.name ?? tab.pn}
-                            </span>
-                          </p>
-                        )}
-
-                        {!isHost && (tab.b || tab.r) && (
-                          <p className="mt-1 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                            {tab.b && (
-                              <span className="font-semibold text-violet-700 dark:text-violet-300">
-                                {tab.b}
-                              </span>
+                    {/* Header row: category icon + title/meta | primary owed/owe amount */}
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                        <span
+                          aria-hidden="true"
+                          title={cat.label}
+                          className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-sm dark:bg-white/[0.06]"
+                        >
+                          {cat.emoji}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            {isHost ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenHostQR(tab)}
+                                className="normal-case truncate text-left font-display text-[15px] font-bold leading-tight tracking-tight text-zinc-950 transition-colors hover:text-violet-600 dark:text-zinc-50 dark:hover:text-violet-300 sm:text-base"
+                              >
+                                {tab.t}
+                              </button>
+                            ) : (
+                              <h3 className="normal-case truncate font-display text-[15px] font-bold leading-tight tracking-tight text-zinc-950 dark:text-zinc-50 sm:text-base">
+                                {tab.t}
+                              </h3>
                             )}
-                            {tab.b && tab.r ? ' · ' : ''}
-                            {tab.r && <span className="font-mono">{tab.r}</span>}
+                            <span
+                              className={`shrink-0 text-[11px] font-semibold leading-none ${
+                                isSettled
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-amber-600 dark:text-amber-400'
+                              }`}
+                            >
+                              {isSettled ? 'Settled' : 'Pending'}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 truncate text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
+                            {roleLabel} · {formatTabDate(tab.ts)}
                           </p>
-                        )}
-
-                        {tab.claimBadge && (
-                          <p className="mt-1.5 text-xs font-medium text-violet-600 dark:text-violet-300/90">
-                            <span aria-hidden="true">{tab.claimBadge.emoji}</span>{' '}
-                            {tab.claimBadge.title}
-                          </p>
-                        )}
+                        </div>
                       </div>
 
                       <div className="shrink-0 text-right">
                         <p
-                          className={`font-mono text-base font-semibold tracking-tight tabular-nums sm:text-lg ${
+                          className={`font-mono text-base font-bold leading-tight tracking-tight tabular-nums sm:text-lg ${
                             isSettled
                               ? 'text-zinc-400 line-through decoration-zinc-400 dark:text-zinc-500 dark:decoration-zinc-600'
                               : isHost
@@ -518,28 +486,116 @@ export function HomeView({
                         >
                           {formatCurrency(primaryAmount, tab.c)}
                         </p>
+                        <p className="mt-0.5 text-[10px] font-medium leading-none text-zinc-500 dark:text-zinc-400">
+                          {isSettled
+                            ? 'Done'
+                            : isHost
+                              ? "You're owed"
+                              : 'You owe'}
+                        </p>
                         {tab.c !== currency && (
-                          <p className="mt-0.5 font-mono text-[11px] font-medium text-violet-600 tabular-nums dark:text-violet-300">
+                          <p className="mt-0.5 font-mono text-[10px] font-medium leading-none text-violet-600 tabular-nums dark:text-violet-300">
                             ≈ {formatCurrency(Math.round(convertAmount(primaryAmount, tab.c, currency, rates)), currency)}
                           </p>
                         )}
-                        <p className="mt-0.5 text-[11px] text-zinc-500 tabular-nums">
-                          {isHost
-                            ? tab.m && tab.m !== 'equal'
-                              ? `of ${formatCurrency(tab.a, tab.c)}`
-                              : `${formatCurrency(tab.s, tab.c)} each`
-                            : `of ${formatCurrency(tab.a, tab.c)}`}
-                        </p>
                       </div>
                     </div>
 
-                    <div className="mt-3 flex flex-nowrap items-center justify-between gap-1.5 border-t border-zinc-200/80 pt-2.5 dark:border-white/[0.07] sm:mt-3.5 sm:gap-2 sm:pt-3">
-                      <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar sm:gap-2">
+                    {/* Compact 3-column split breakdown strip (no outer border nesting) */}
+                    <dl className="mt-2.5 grid grid-cols-3 divide-x divide-zinc-200/80 rounded-xl bg-zinc-100/80 py-1.5 text-center dark:divide-white/[0.08] dark:bg-white/[0.04]">
+                      <div className="min-w-0 px-1.5">
+                        <dt className="truncate text-[10px] leading-tight text-zinc-500 dark:text-zinc-400">
+                          Total ({tab.c})
+                        </dt>
+                        <dd className="mt-0.5 truncate font-mono text-xs font-semibold leading-tight text-zinc-900 tabular-nums dark:text-zinc-100">
+                          {formatCurrency(tab.a, tab.c)}
+                        </dd>
+                      </div>
+                      <div className="min-w-0 px-1.5">
+                        <dt className="truncate text-[10px] leading-tight text-zinc-500 dark:text-zinc-400">
+                          {isUneven
+                            ? `Split · ${getSplitModeLabel(tab.m)}`
+                            : `Each (${tab.p} ways)`}
+                        </dt>
+                        <dd className="mt-0.5 truncate font-mono text-xs font-semibold leading-tight text-zinc-900 tabular-nums dark:text-zinc-100">
+                          {isUneven ? `${tab.p} ways` : formatCurrency(tab.s, tab.c)}
+                        </dd>
+                      </div>
+                      <div className="min-w-0 px-1.5">
+                        <dt className="truncate text-[10px] leading-tight text-zinc-500 dark:text-zinc-400">
+                          Your share
+                        </dt>
+                        <dd className="mt-0.5 truncate font-mono text-xs font-semibold leading-tight text-zinc-900 tabular-nums dark:text-zinc-100">
+                          {formatCurrency(yourShare, tab.c)}
+                        </dd>
+                      </div>
+                    </dl>
+
+                    {/* Optional single compact context line (bank/account, spot, badge) */}
+                    {hasContextRow && (
+                      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
+                        {!isHost && (tab.b || tab.r) && (
+                          <span className="min-w-0 truncate">
+                            {tab.b && (
+                              <span className="font-semibold text-violet-700 dark:text-violet-300">
+                                {tab.b}
+                              </span>
+                            )}
+                            {tab.b && tab.r ? ' · ' : ''}
+                            {tab.r && <span className="font-mono">{tab.r}</span>}
+                          </span>
+                        )}
+                        {spotLabel && (
+                          <span className="inline-flex min-w-0 items-center gap-1 truncate">
+                            <MapPin className="h-3 w-3 shrink-0 text-violet-500 dark:text-violet-400" />
+                            <span className="truncate">{spotLabel}</span>
+                          </span>
+                        )}
+                        {tab.claimBadge && (
+                          <span className="shrink-0 font-medium text-violet-600 dark:text-violet-300">
+                            {tab.claimBadge.title}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Expandable per-person breakdown for uneven tabs */}
+                    {hasBreakdown && isExpanded && tab.sp && (
+                      <ul className="mt-2 divide-y divide-zinc-200/70 rounded-xl bg-zinc-50/90 px-2.5 py-1 dark:divide-white/[0.06] dark:bg-white/[0.03]">
+                        {tab.sp.map((part, idx) => (
+                          <li
+                            key={`${part.n}_${idx}`}
+                            className="flex items-center justify-between gap-2 py-1 text-[11px]"
+                          >
+                            <span className="flex min-w-0 items-center gap-1.5 text-zinc-700 dark:text-zinc-300">
+                              {part.host && (
+                                <Crown
+                                  aria-label="Paid the bill"
+                                  className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                />
+                              )}
+                              <span className="truncate font-medium">
+                                {part.n}
+                                {part.host ? ' (paid)' : ''}
+                                {!isHost && tab.claimedAs === part.n ? ' · you' : ''}
+                              </span>
+                            </span>
+                            <span className="shrink-0 font-mono font-semibold text-zinc-900 tabular-nums dark:text-zinc-100">
+                              {formatCurrency(part.v, tab.c)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    {/* Compact action footer */}
+                    <div className="mt-2.5 flex flex-nowrap items-center justify-between gap-1.5 border-t border-zinc-200/80 pt-2 dark:border-white/[0.07] sm:gap-2">
+                      <div className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar sm:gap-2">
                         {isHost && (
                           <button
                             type="button"
                             onClick={() => onOpenHostQR(tab)}
-                            className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/12 px-2.5 py-1 text-[11px] font-semibold tracking-tight text-violet-700 transition-all hover:bg-violet-500/20 active:scale-95 dark:bg-violet-500/15 dark:text-violet-200 dark:hover:bg-violet-500/25 whitespace-nowrap sm:min-h-[34px] sm:px-3 sm:text-xs"
+                            className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full border border-violet-400/30 bg-violet-500/12 px-2.5 py-1 text-[11px] font-semibold tracking-tight text-violet-700 transition-all hover:bg-violet-500/20 active:scale-95 dark:bg-violet-500/15 dark:text-violet-200 dark:hover:bg-violet-500/25 whitespace-nowrap sm:min-h-[34px] sm:gap-1.5 sm:px-3 sm:text-xs"
                           >
                             <QrCode className="h-3.5 w-3.5 shrink-0" />
                             <span>QR</span>
@@ -549,7 +605,7 @@ export function HomeView({
                           <button
                             type="button"
                             onClick={() => void handleCopyRaast(tab)}
-                            className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-semibold tracking-tight text-zinc-800 transition-all hover:bg-zinc-100 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.08] whitespace-nowrap sm:min-h-[34px] sm:px-3 sm:text-xs"
+                            className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-semibold tracking-tight text-zinc-800 transition-all hover:bg-zinc-100 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.08] whitespace-nowrap sm:min-h-[34px] sm:gap-1.5 sm:px-3 sm:text-xs"
                           >
                             {isCopied ? (
                               <>
@@ -569,7 +625,7 @@ export function HomeView({
                         <button
                           type="button"
                           onClick={() => onToggleSettled(tab.id)}
-                          className={`inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold tracking-tight transition-all active:scale-95 whitespace-nowrap sm:min-h-[34px] sm:px-3 sm:text-xs ${
+                          className={`inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold tracking-tight transition-all active:scale-95 whitespace-nowrap sm:min-h-[34px] sm:gap-1.5 sm:px-3 sm:text-xs ${
                             isSettled
                               ? 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:bg-white/[0.08]'
                               : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:border-emerald-400/25 dark:text-emerald-300'
@@ -587,9 +643,26 @@ export function HomeView({
                             </>
                           )}
                         </button>
+                        {hasBreakdown && (
+                          <button
+                            type="button"
+                            aria-expanded={isExpanded}
+                            onClick={() =>
+                              setExpandedId((curr) => (curr === tab.id ? null : tab.id))
+                            }
+                            className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-semibold tracking-tight text-zinc-700 transition-all hover:bg-zinc-100 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:bg-white/[0.08] whitespace-nowrap sm:min-h-[34px] sm:px-3 sm:text-xs"
+                          >
+                            <span>Shares</span>
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
+                                isExpanded ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+                        )}
                       </div>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex shrink-0 items-center gap-1">
                         {isConfirmingDelete ? (
                           <>
                             <button
@@ -598,14 +671,14 @@ export function HomeView({
                                 onDeleteTab(tab.id);
                                 setConfirmDeleteId(null);
                               }}
-                              className="inline-flex min-h-[34px] items-center rounded-full bg-rose-600 px-3 py-1 text-xs font-semibold text-white transition-all hover:bg-rose-500 active:scale-95 whitespace-nowrap"
+                              className="inline-flex min-h-[32px] items-center rounded-full bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-all hover:bg-rose-500 active:scale-95 whitespace-nowrap sm:min-h-[34px] sm:px-3 sm:text-xs"
                             >
                               Delete
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(null)}
-                              className="inline-flex min-h-[34px] items-center rounded-full px-2.5 py-1 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 whitespace-nowrap"
+                              className="inline-flex min-h-[32px] items-center rounded-full px-2 py-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 whitespace-nowrap sm:min-h-[34px] sm:px-2.5 sm:text-xs"
                             >
                               Keep
                             </button>
@@ -615,7 +688,7 @@ export function HomeView({
                             type="button"
                             onClick={() => setConfirmDeleteId(tab.id)}
                             aria-label={`Delete ${tab.t}`}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-zinc-400 transition-all hover:bg-zinc-100 hover:text-rose-600 active:scale-95 dark:text-zinc-500 dark:hover:bg-white/[0.06] dark:hover:text-rose-400"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-zinc-400 transition-all hover:bg-zinc-100 hover:text-rose-600 active:scale-95 dark:text-zinc-500 dark:hover:bg-white/[0.06] dark:hover:text-rose-400 sm:h-9 sm:w-9"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
